@@ -90,8 +90,7 @@ PRODUCT_PACKAGES += \
     libwpa_client \
     wpa_supplicant \
     wpa_supplicant.conf \
-    wificond \
-    init.go7ml.wlanaddr.sh
+    wificond
 PRODUCT_VENDOR_PROPERTIES += \
     wifi.interface=wlan0
 PRODUCT_COPY_FILES += \

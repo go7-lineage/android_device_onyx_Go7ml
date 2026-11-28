@@ -31,12 +31,6 @@ sh_binary {
 }
 
 sh_binary {
-    name: "init.go7ml.wlanaddr.sh",
-    src: "init.go7ml.wlanaddr.sh",
-    vendor: true,
-}
-
-sh_binary {
     name: "init.go7ml.audio.sh",
     src: "init.go7ml.audio.sh",
     vendor: true,

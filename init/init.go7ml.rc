@@ -64,7 +64,6 @@ on post-fs-data
     mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
     start tqftpserv
     start rmtfs
-    start vendor.go7ml-wlanaddr
 
 on shutdown
     stop rmtfs
@@ -76,13 +75,6 @@ on charger
     wait /sys/class/power_supply/pm7250b-charger/charge_control_end_threshold
     copy /metadata/go7ml/charge_end /sys/class/power_supply/pm7250b-charger/charge_control_end_threshold
     copy /metadata/go7ml/charge_start /sys/class/power_supply/pm7250b-charger/charge_control_start_threshold
-
-service vendor.go7ml-wlanaddr /vendor/bin/init.go7ml.wlanaddr.sh
-    user root
-    group root
-    capabilities NET_ADMIN
-    disabled
-    oneshot
 
 on init
     wait /dev/block/platform/soc@0/7c4000.mmc
