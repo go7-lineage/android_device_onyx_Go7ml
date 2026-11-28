@@ -1,4 +1,2 @@
-# and persist.vendor.go7fl.ct to the frontlight's warmth
-get_prop(vendor_init, vendor_frontlight_prop)
 # init.go7ml.rc sets vendor.usb.controller itself (dragonboard has a script for it)
 set_prop(vendor_init, vendor_usb_prop)

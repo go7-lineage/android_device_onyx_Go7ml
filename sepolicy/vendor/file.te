@@ -1,2 +1,0 @@
-# Frontlight (onyx,go7-frontlight): brightness and bl_power (the composer), warmth (init.go7ml.rc)
-type sysfs_frontlight, sysfs_type, fs_type;

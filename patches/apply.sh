@@ -25,6 +25,7 @@ die() { printf '\n*** ERROR: %s\n' "$*" >&2; exit 1; }
 [[ -d .repo && -f build/envsetup.sh ]] || die "run this from the root of the Lineage source tree"
 
 declare -A TOPIC_DIRS=(
+    [frontlight]="$PWD/hardware/onyx/frontlight/patches"
     [eink]="$PWD/hardware/onyx/eink/patches"
 )
 

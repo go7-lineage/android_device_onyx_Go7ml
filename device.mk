@@ -66,6 +66,9 @@ PRODUCT_PACKAGES += \
     init.eink_shim.drm.sh \
     init.eink_shim.rc
 
+PRODUCT_PACKAGES += \
+    init.frontlight.rc
+
 $(call inherit-product, vendor/onyx/screens/screens.mk)
 
 # Remoteprocs (the modem DSP runs Wi-Fi): rmtfs, tqftpserv from dragonboard, started in init.go7ml.rc.

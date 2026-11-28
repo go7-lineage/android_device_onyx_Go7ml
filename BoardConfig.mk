@@ -137,6 +137,7 @@ BOARD_VENDOR_SEPOLICY_DIRS += \
     device/linaro/dragonboard/sepolicy \
     $(DEVICE_PATH)/sepolicy/vendor \
     hardware/onyx/eink/sepolicy \
+    hardware/onyx/frontlight/sepolicy \
     vendor/onyx/sensors/sepolicy
 
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
