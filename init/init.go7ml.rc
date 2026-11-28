@@ -48,6 +48,11 @@ service tqftpserv /vendor/bin/tqftpserv
     disabled
     oneshot
 
+service watchdogd /system/bin/watchdogd 10 20
+    class core
+    user root
+    oneshot
+
 on post-fs-data
     mkdir /data/vendor/tmp
     mkdir /data/vendor/readwrite
