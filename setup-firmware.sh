@@ -4,7 +4,7 @@
 #   e.g. stock-extract/vendor_a/firmware stock-extract/modem_image stock-extract/bt_image
 #        stock-extract/system_a/waveform/eink_waveform.wbf stock-extract/vendor_a/etc/sensors   (kernel.md T-FW1)
 # Needs kernel/mainline/firmware/pack.py from the port's work tree (PACK=...), and linux-firmware for
-# ath10k firmware-5.bin (LINUX_FIRMWARE=.../lib/firmware).
+# a630_sqe.fw, the Bluetooth rampatches and ath10k firmware-5.bin (LINUX_FIRMWARE=.../lib/firmware).
 set -euo pipefail
 top=$1 vend=$2 modem=$3 bt=$4 wbf=$5 sensors=$6
 PACK=${PACK:-kernel/mainline/firmware/pack.py}
