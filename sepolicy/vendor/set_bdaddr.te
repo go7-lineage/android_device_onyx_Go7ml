@@ -1,2 +1,0 @@
-# set_bdaddr.sh: sed on /proc/cmdline
-allow set_bdaddr proc_cmdline:file getattr;
