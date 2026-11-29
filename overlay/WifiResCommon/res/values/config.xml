@@ -26,7 +26,7 @@
     <bool name="config_wifiDriverSupportedNl80211RegChangedEvent">true</bool>
 
     <!-- Wifi driver supports 6GHz band for softap when chip support 6GHz -->
-    <bool name="config_wifiSoftap6ghzSupported">true</bool>
+    <bool name="config_wifiSoftap6ghzSupported">false</bool>
 
     <!-- Wifi driver Automatic channel selection (ACS) for softap to include DFS channels -->
     <bool name="config_wifiSoftapAcsIncludeDfs">false</bool>
