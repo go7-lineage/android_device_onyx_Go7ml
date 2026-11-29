@@ -29,7 +29,7 @@
     <bool name="config_wifiSoftap6ghzSupported">true</bool>
 
     <!-- Wifi driver Automatic channel selection (ACS) for softap to include DFS channels -->
-    <bool name="config_wifiSoftapAcsIncludeDfs">true</bool>
+    <bool name="config_wifiSoftapAcsIncludeDfs">false</bool>
 
     <!-- No SIM, so learn the country code from access points' beacons -->
     <bool name="config_wifiUpdateCountryCodeFromScanResultGeneric">true</bool>
@@ -50,7 +50,7 @@
     <bool name="config_wifi_p2p_mac_randomization_supported">true</bool>
 
     <!-- Wifi driver supports Automatic channel selection (ACS) for softap -->
-    <bool name="config_wifi_softap_acs_supported">true</bool>
+    <bool name="config_wifi_softap_acs_supported">false</bool>
 
     <!-- Wifi driver supports IEEE80211AC for softap -->
     <bool name="config_wifi_softap_ieee80211ac_supported">true</bool>

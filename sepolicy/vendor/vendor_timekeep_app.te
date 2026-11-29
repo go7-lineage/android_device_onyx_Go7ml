@@ -1,1 +1,7 @@
 allow vendor_timekeep_app sysfs_wakeup:dir search;
+
+dontaudit vendor_timekeep_app {
+    content_capture_service
+    gpu_service
+    netstats_service
+}:service_manager find;
