@@ -1,0 +1,48 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+cc_library_shared {
+    name: "libwifi-hal-go7ml",
+    vendor: true,
+    srcs: ["wifi_hal.cpp"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    header_libs: ["wifi_legacy_headers"],
+    shared_libs: [
+        "libcutils",
+        "liblog",
+        "libnl",
+    ],
+    required: ["go7ml_wifi_vendor_hal.xml"],
+}
+
+prebuilt_etc {
+    name: "go7ml_wifi_vendor_hal.xml",
+    src: "wifi_vendor_hal.xml",
+    sub_dir: "wifi/vendor_hals",
+    vendor: true,
+}
+
+cc_library_static {
+    name: "lib_driver_cmd_go7ml",
+    vendor: true,
+    srcs: ["driver_cmd.c"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wno-unused-parameter",
+    ],
+    include_dirs: [
+        "external/libnl/include",
+        "external/wpa_supplicant_8/src",
+        "external/wpa_supplicant_8/src/common",
+        "external/wpa_supplicant_8/src/drivers",
+        "external/wpa_supplicant_8/src/utils",
+    ],
+    defaults: ["wpa_supplicant_cflags_default"],
+}

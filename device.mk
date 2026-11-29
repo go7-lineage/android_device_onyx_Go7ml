@@ -84,9 +84,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml
 
-# Wi-Fi (ath10k-snoc, no vendor Wi-Fi HAL, as db845c)
+# Wi-Fi (ath10k-snoc; AOSP Wi-Fi HAL with a minimal backend)
 PRODUCT_PACKAGES += \
+    android.hardware.wifi-service \
     hostapd \
+    libwifi-hal-go7ml \
     libwpa_client \
     wpa_supplicant \
     wpa_supplicant.conf \
