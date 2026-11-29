@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apply port patches to a LineageOS 24.0 tree, safe to re-run
-# usage: apply.sh [topic ...]   (default: frontlight eink charging audio)
+# usage: apply.sh [topic ...]   (default: frontlight eink charging audio storage)
 set -euo pipefail
 
 PATCHES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,12 +13,14 @@ declare -A PROJECTS=(
     [external_tinyalsa_new]=external/tinyalsa_new
     [hardware_interfaces]=hardware/interfaces
     [vendor_lineage]=vendor/lineage
+    [system_vold]=system/vold
 )
 ORDER_frontlight=(packages_frameworks_base system_sepolicy)
 # eink's sepolicy patch applies on top of frontlight's, keep it after
 ORDER_eink=(packages_frameworks_base system_sepolicy)
 ORDER_charging=(lineage-sdk vendor_lineage)
 ORDER_audio=(external_tinyalsa_new hardware_interfaces)
+ORDER_storage=(system_vold)
 
 die() { printf '\n*** ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -37,7 +39,7 @@ fi
 
 TOPICS=("$@")
 if (( ${#TOPICS[@]} == 0 )); then
-    TOPICS=(frontlight eink charging audio)
+    TOPICS=(frontlight eink charging audio storage)
 fi
 
 for topic in "${TOPICS[@]}"; do

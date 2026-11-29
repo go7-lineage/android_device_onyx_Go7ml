@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Sun, 29 Nov 2026 12:00:00 +0000
+Subject: [PATCH] vold: report the eMMC lifetime estimate
+
+GetStorageLifeTime() and GetStorageRemainingLifetime() only read NVMe
+and the UFS health descriptor under the fstab sysfs_path. On an eMMC
+device both return -1, and Device diagnostics then shows the storage
+health as 0%: DeviceDiagnostics leaves the proto field unset on -1 and
+reads it back as 0.
+
+eMMC 5.0 reports the same 0x01..0x0b estimates in EXT_CSD
+DEVICE_LIFE_TIME_EST_TYP_A/B, which the kernel exposes as
+/sys/block/mmcblkN/device/life_time. When /data is on an mmcblk device
+and no sysfs_path is set, use the larger of the two, scaled like the
+UFS estimates.
+---
+ IdleMaint.cpp | 39 +++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/IdleMaint.cpp b/IdleMaint.cpp
+index f8096b5..4a26443 100644
+--- a/IdleMaint.cpp
++++ b/IdleMaint.cpp
+@@ -28,6 +28,7 @@
+ #include <android-base/chrono_utils.h>
+ #include <android-base/file.h>
+ #include <android-base/logging.h>
++#include <android-base/parseint.h>
+ #include <android-base/stringprintf.h>
+ #include <android-base/strings.h>
+ #include <android/binder_manager.h>
+@@ -427,6 +428,35 @@ int32_t GetStorageLifeTimeDirect() {
+     return -1;
+ }
+ 
++static int32_t getEmmcLifeTime() {
++    android::fs_mgr::FstabEntry* entry =
++            android::fs_mgr::GetEntryForMountPoint(&fstab_default, DATA_MNT_POINT);
++    std::string real_path;
++    if (entry == nullptr || !Realpath(entry->blk_device, &real_path)) {
++        return -1;
++    }
++    std::string name = Basename(real_path);
++    if (!android::base::StartsWith(name, "mmcblk")) {
++        return -1;
++    }
++    std::string path = "/sys/class/block/" + name;
++    path += pathExists(path + "/../device") ? "/../device/life_time" : "/device/life_time";
++
++    std::string result;
++    if (!ReadFileToString(path, &result)) {
++        PLOG(WARNING) << "Reading lifetime estimation failed for " << path;
++        return -1;
++    }
++    std::vector<std::string> fields = android::base::Split(android::base::Trim(result), " ");
++    int32_t lifeTimeA, lifeTimeB;
++    if (fields.size() != 2 || !android::base::ParseInt(fields[0], &lifeTimeA) ||
++        !android::base::ParseInt(fields[1], &lifeTimeB)) {
++        LOG(WARNING) << "Bad eMMC lifetime estimation: " << result;
++        return -1;
++    }
++    return std::max(lifeTimeA, lifeTimeB);
++}
++
+ int getLifeTime(const std::string& path) {
+     std::string result;
+ 
+@@ -442,7 +472,8 @@ int32_t GetStorageLifeTime() {
+     if (lifeTime == -1) {
+         std::string path = getDevSysfsPath();
+         if (path.empty()) {
+-            return -1;
++            lifeTime = getEmmcLifeTime();
++            return lifeTime <= 0 ? -1 : lifeTime * 10;
+         }
+         std::string lifeTimeBasePath = path + "/health_descriptor/life_time_estimation_";
+ 
+@@ -466,7 +497,11 @@ int32_t GetStorageRemainingLifetime() {
+     if (lifeTime == -1) {
+         std::string path = getDevSysfsPath();
+         if (path.empty()) {
+-            return -1;
++            lifeTime = getEmmcLifeTime();
++            if (lifeTime <= 0) {
++                return -1;
++            }
++            return 100 - std::clamp((lifeTime - 1) * 10, 0, 100);
+         }
+         std::string lifeTimeBasePath = path + "/health_descriptor/life_time_estimation_";
+ 
+-- 
+2.54.0
+
