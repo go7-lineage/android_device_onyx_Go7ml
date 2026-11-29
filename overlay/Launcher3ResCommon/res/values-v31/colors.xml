@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <color name="all_apps_button_bg_color">@android:color/white</color>
+    <color name="all_apps_button_color">@android:color/black</color>
+    <color name="all_apps_button_color_1">@android:color/black</color>
+    <color name="all_apps_button_color_2">@android:color/black</color>
+    <color name="all_apps_button_color_3">@android:color/black</color>
+    <color name="all_apps_button_color_4">@android:color/black</color>
+    <color name="all_apps_tab_background_selected">@android:color/black</color>
+    <color name="all_apps_tabs_background">@android:color/white</color>
+    <color name="drop_target_hover_button_color_dark">@android:color/black</color>
+    <color name="drop_target_hover_button_color_light">@android:color/white</color>
+    <color name="drop_target_hover_text_color_dark">@android:color/white</color>
+    <color name="drop_target_hover_text_color_light">@android:color/black</color>
+    <color name="folder_background_light">@android:color/white</color>
+    <color name="folder_hint_text_color_light">@android:color/black</color>
+    <color name="folder_preview_light">@android:color/white</color>
+    <color name="folder_text_color_light">@android:color/black</color>
+    <color name="notification_dot_color_light">@android:color/black</color>
+    <color name="overview_scrim">@android:color/white</color>
+    <color name="page_indicator_dot_color_light">@android:color/black</color>
+    <color name="popup_color_primary_light">@android:color/white</color>
+    <color name="popup_color_secondary_light">@android:color/white</color>
+    <color name="popup_color_tertiary_light">@android:color/white</color>
+    <color name="popup_notification_dot_light">@android:color/black</color>
+    <color name="popup_shade_first">@android:color/white</color>
+    <color name="popup_shade_second">@android:color/white</color>
+    <color name="popup_shade_third">@android:color/white</color>
+    <color name="popup_text_color_light">@android:color/black</color>
+    <color name="preload_icon_accent_color_light">@android:color/black</color>
+    <color name="preload_icon_background_color_light">@android:color/white</color>
+    <color name="taskbar_background">@android:color/white</color>
+    <color name="taskbar_divider_background">@android:color/black</color>
+    <color name="themed_badge_icon_background_color">@android:color/white</color>
+    <color name="themed_badge_icon_color">@android:color/black</color>
+    <color name="themed_icon_adaptive_background_color">@android:color/white</color>
+    <color name="themed_icon_background_color">@android:color/white</color>
+    <color name="themed_icon_color">@android:color/black</color>
+    <color name="widget_picker_header_background_color_light">@android:color/white</color>
+    <color name="widget_picker_secondary_surface_color_light">@android:color/white</color>
+    <color name="widget_picker_selected_tab_text_color_light">@android:color/white</color>
+    <color name="widget_picker_suggestions_icon_background_color_light">@android:color/white</color>
+    <color name="widget_picker_suggestions_icon_color_light">@android:color/black</color>
+    <color name="widget_picker_tab_background_selected_light">@android:color/black</color>
+    <color name="widget_picker_tab_background_unselected_light">@android:color/white</color>
+    <color name="widget_picker_unselected_tab_text_color_light">@android:color/black</color>
+    <color name="workspace_accent_color_dark">@android:color/black</color>
+    <color name="workspace_accent_color_light">@android:color/white</color>
+    <color name="workspace_page_indicator_arrow_color">@android:color/black</color>
+    <color name="workspace_surface_color">@android:color/white</color>
+</resources>

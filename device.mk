@@ -192,6 +192,7 @@ PRODUCT_PACKAGES += \
     FrameworksResCommon \
     FrameworksResProduct \
     FrameworksResTarget \
+    Launcher3ResCommon \
     LineageSdkResCommon \
     SettingsProviderResCommon \
     SystemUIResCommon \

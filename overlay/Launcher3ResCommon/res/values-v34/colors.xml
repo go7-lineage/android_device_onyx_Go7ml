@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <color name="system_background_light">@android:color/white</color>
+    <color name="system_control_activated_light">@android:color/black</color>
+    <color name="system_control_normal_light">@android:color/black</color>
+    <color name="system_error_container_light">@android:color/black</color>
+    <color name="system_error_dim_light">@android:color/black</color>
+    <color name="system_error_light">@android:color/black</color>
+    <color name="system_inverse_on_surface_light">@android:color/white</color>
+    <color name="system_inverse_primary_light">@android:color/white</color>
+    <color name="system_inverse_surface_light">@android:color/black</color>
+    <color name="system_on_background_light">@android:color/black</color>
+    <color name="system_on_error_container_light">@android:color/white</color>
+    <color name="system_on_error_light">@android:color/white</color>
+    <color name="system_on_primary_container_light">@android:color/white</color>
+    <color name="system_on_primary_fixed">@android:color/white</color>
+    <color name="system_on_primary_fixed_variant">@android:color/white</color>
+    <color name="system_on_primary_light">@android:color/white</color>
+    <color name="system_on_secondary_container_light">@android:color/white</color>
+    <color name="system_on_secondary_fixed">@android:color/white</color>
+    <color name="system_on_secondary_fixed_variant">@android:color/white</color>
+    <color name="system_on_secondary_light">@android:color/white</color>
+    <color name="system_on_surface_light">@android:color/black</color>
+    <color name="system_on_surface_variant_light">@android:color/black</color>
+    <color name="system_on_tertiary_container_light">@android:color/white</color>
+    <color name="system_on_tertiary_fixed">@android:color/white</color>
+    <color name="system_on_tertiary_fixed_variant">@android:color/white</color>
+    <color name="system_on_tertiary_light">@android:color/white</color>
+    <color name="system_outline_light">@android:color/black</color>
+    <color name="system_outline_variant_light">@android:color/black</color>
+    <color name="system_primary_container_light">@android:color/black</color>
+    <color name="system_primary_dim_light">@android:color/black</color>
+    <color name="system_primary_fixed">@android:color/black</color>
+    <color name="system_primary_fixed_dim">@android:color/black</color>
+    <color name="system_primary_light">@android:color/black</color>
+    <color name="system_scrim_light">@android:color/black</color>
+    <color name="system_secondary_container_light">@android:color/black</color>
+    <color name="system_secondary_dim_light">@android:color/black</color>
+    <color name="system_secondary_fixed">@android:color/black</color>
+    <color name="system_secondary_fixed_dim">@android:color/black</color>
+    <color name="system_secondary_light">@android:color/black</color>
+    <color name="system_shadow_light">@android:color/black</color>
+    <color name="system_surface_bright_light">@android:color/white</color>
+    <color name="system_surface_container_high_light">@android:color/white</color>
+    <color name="system_surface_container_highest_light">@android:color/white</color>
+    <color name="system_surface_container_light">@android:color/white</color>
+    <color name="system_surface_container_low_light">@android:color/white</color>
+    <color name="system_surface_container_lowest_light">@android:color/white</color>
+    <color name="system_surface_dim_light">@android:color/white</color>
+    <color name="system_surface_light">@android:color/white</color>
+    <color name="system_surface_tint_light">@android:color/black</color>
+    <color name="system_surface_variant_light">@android:color/white</color>
+    <color name="system_tertiary_container_light">@android:color/black</color>
+    <color name="system_tertiary_dim_light">@android:color/black</color>
+    <color name="system_tertiary_fixed">@android:color/black</color>
+    <color name="system_tertiary_fixed_dim">@android:color/black</color>
+    <color name="system_tertiary_light">@android:color/black</color>
+    <color name="system_text_hint_inverse_light">@android:color/white</color>
+    <color name="system_text_primary_inverse_disable_only_light">@android:color/white</color>
+    <color name="system_text_primary_inverse_light">@android:color/white</color>
+    <color name="system_text_secondary_and_tertiary_inverse_disabled_light">@android:color/white</color>
+    <color name="system_text_secondary_and_tertiary_inverse_light">@android:color/white</color>
+</resources>
