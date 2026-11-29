@@ -31,6 +31,7 @@ on boot
     setprop sys.usb.configfs 1
     setprop sys.usb.ffs.aio_compat 1
     symlink /config/usb_gadget/g1/configs/b.1 /config/usb_gadget/g1/os_desc/b.1
+    write /sys/devices/platform/soc@0/a600000.usb/power/control auto
 
 on property:vendor.usb.controller=*
     setprop sys.usb.controller ${vendor.usb.controller}

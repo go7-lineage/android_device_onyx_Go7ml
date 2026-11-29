@@ -9,5 +9,5 @@ vendor                                          /vendor       erofs   ro        
 /dev/block/by-name/userdata                     /data         f2fs    noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,inlinecrypt  latemount,wait,check,formattable,quota,reservedsize=128M,fileencryption=aes-256-xts:aes-256-cts:v2+emmc_optimized,keydirectory=/metadata/vold/metadata_encryption,checkpoint=fs
 /dev/block/by-name/misc                         /misc         emmc    defaults                                     defaults
 /devices/platform/soc@0/8804000.mmc/mmc_host*   auto          auto    defaults                                     voldmanaged=sdcard1:auto
-/devices/platform/soc@0/a6f8800.usb/*/usb*      auto          auto    defaults                                     voldmanaged=usb1:auto
+/devices/platform/soc@0/a600000.usb/*/usb*      auto          auto    defaults                                     voldmanaged=usb1:auto
 /dev/block/zram0                                none          swap    defaults                                     zramsize=50%
