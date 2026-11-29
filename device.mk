@@ -75,9 +75,10 @@ $(call inherit-product, vendor/onyx/screens/screens.mk)
 # The kernel does PD mapping (CONFIG_QCOM_PD_MAPPER) and the QRTR name service, so no pd-mapper/qrtr-ns;
 # dragonboard's init.utils.rc (db845c set_hw and audio) isn't used.
 PRODUCT_PACKAGES += \
-    qrtr-lookup \
     rmtfs \
     tqftpserv
+PRODUCT_PACKAGES_DEBUG += \
+    qrtr-lookup
 
 PRODUCT_PACKAGES += \
     onyx-sensors
@@ -141,9 +142,10 @@ PRODUCT_PACKAGES += \
     com.android.hardware.audio \
     init.go7ml.audio.sh \
     tinymix \
-    tinymix.vendor \
-    tinyplay \
-    tinycap
+    tinymix.vendor
+PRODUCT_PACKAGES_DEBUG += \
+    tinycap \
+    tinyplay
 # The HAL writes to ALSA in real time and keeps no reserve. With its default of 4 periods of a quarter buffer
 # the card runs empty between two writes. 8 periods of half a buffer (2048 frames, the kernel makes it 2400)
 # give 0.4 s of buffer, of which half is filled before playback starts. The same layout is used for
