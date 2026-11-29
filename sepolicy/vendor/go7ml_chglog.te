@@ -1,0 +1,4 @@
+type go7ml_chglog, domain;
+type go7ml_chglog_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(go7ml_chglog)
+userdebug_or_eng(`permissive go7ml_chglog;')

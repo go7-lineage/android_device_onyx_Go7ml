@@ -15,6 +15,7 @@ prebuilt_etc {
     src: "init.go7ml.rc",
     sub_dir: "init/hw",
     vendor: true,
+    required: ["init.go7ml.chglog.sh"],
 }
 
 prebuilt_etc {
@@ -27,6 +28,12 @@ prebuilt_etc {
 sh_binary {
     name: "init.go7ml.audio.sh",
     src: "init.go7ml.audio.sh",
+    vendor: true,
+}
+
+sh_binary {
+    name: "init.go7ml.chglog.sh",
+    src: "init.go7ml.chglog.sh",
     vendor: true,
 }
 
