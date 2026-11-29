@@ -139,6 +139,7 @@ BOARD_VENDOR_SEPOLICY_DIRS += \
     hardware/onyx/eink/sepolicy \
     hardware/onyx/frontlight/sepolicy \
     vendor/onyx/sensors/sepolicy
+include hardware/sony/timekeep/sepolicy/SEPolicy.mk
 
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 

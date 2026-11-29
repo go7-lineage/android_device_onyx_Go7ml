@@ -127,6 +127,9 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.power-service.example
 
+PRODUCT_PACKAGES += \
+    TimeKeep
+
 # Audio: AOSP's default HAL on the kernel's sound card (speaker and the two digital microphones).
 # init.go7ml.audio.sh starts the audio DSP and sets the mixer paths at early-boot.
 # audio/audio_policy_configuration.xml is dragonboard's with the speaker on PCM device 1: the HAL reads its

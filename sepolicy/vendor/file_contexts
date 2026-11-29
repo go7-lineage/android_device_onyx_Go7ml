@@ -17,5 +17,7 @@
 # DRM cards: adreno, msm_dpu and onyx-epd, numbered in probe order (dragonboard labels card0 only)
 /dev/dri/card[0-9]+                              u:object_r:graphics_device:s0
 
+/data/vendor/time(/.*)?                          u:object_r:vendor_time_data_file:s0
+
 /vendor/bin/hw/android\.hardware\.boot-service\.qti    u:object_r:hal_bootctl_default_exec:s0
 /vendor/bin/init\.go7ml\.audio\.sh               u:object_r:go7ml_audio_exec:s0

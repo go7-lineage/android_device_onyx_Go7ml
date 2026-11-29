@@ -1,0 +1,1 @@
+allow vendor_timekeep_app sysfs_wakeup:dir search;
