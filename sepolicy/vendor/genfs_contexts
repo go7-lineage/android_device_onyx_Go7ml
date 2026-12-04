@@ -11,6 +11,7 @@ genfscon sysfs /devices/platform/efd01000.memory/rmtfs                      u:ob
 # Dragonboard labels the whole PMIC tree (c440000.spmi/spmi-0) sysfs_wakeup. Battery, charger and LEDs:
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:charger@1000/power_supply   u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:battery@4800/power_supply   u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:typec@1500/power_supply     u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-05/c440000.spmi:pmic@5:pwm/leds                    u:object_r:sysfs_leds:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:typec@1500/typec            u:object_r:sysfs_typec:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-06/c440000.spmi:pmic@6:rtc@6100/rtc                u:object_r:sysfs_rtc:s0
@@ -28,6 +29,7 @@ genfscon sysfs /devices/platform/gpio-keys/wakeup                            u:o
 genfscon sysfs /devices/platform/hall-sensor/wakeup                          u:object_r:sysfs_wakeup:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:charger@1000/power_supply/pm7250b-charger/wakeup   u:object_r:sysfs_wakeup:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:battery@4800/power_supply/qcom_qg/wakeup           u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:typec@1500/power_supply/tcpm-source-psy-c440000.spmi:pmic@2:typec@1500/wakeup   u:object_r:sysfs_wakeup:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-06/c440000.spmi:pmic@6:rtc@6100/rtc/rtc0/alarmtimer.0.auto/wakeup        u:object_r:sysfs_wakeup:s0
 
 genfscon sysfs /firmware/devicetree/base/model   u:object_r:sysfs_dt_compatible:s0
