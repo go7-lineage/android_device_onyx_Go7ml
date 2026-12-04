@@ -66,14 +66,7 @@ on shutdown
     copy /sys/class/power_supply/pm7250b-charger/charge_control_end_threshold /metadata/go7ml/charge_end
     copy /sys/class/power_supply/pm7250b-charger/charge_control_start_threshold /metadata/go7ml/charge_start
 
-service vendor.go7ml-chglog /vendor/bin/init.go7ml.chglog.sh
-    user root
-    group root
-    oneshot
-    disabled
-
 on charger
-    start vendor.go7ml-chglog
     wait /sys/class/power_supply/pm7250b-charger/charge_control_end_threshold
     copy /metadata/go7ml/charge_end /sys/class/power_supply/pm7250b-charger/charge_control_end_threshold
     copy /metadata/go7ml/charge_start /sys/class/power_supply/pm7250b-charger/charge_control_start_threshold

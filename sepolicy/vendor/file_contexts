@@ -21,4 +21,3 @@
 
 /vendor/bin/hw/android\.hardware\.boot-service\.qti    u:object_r:hal_bootctl_default_exec:s0
 /vendor/bin/init\.go7ml\.audio\.sh               u:object_r:go7ml_audio_exec:s0
-/vendor/bin/init\.go7ml\.chglog\.sh              u:object_r:go7ml_chglog_exec:s0
