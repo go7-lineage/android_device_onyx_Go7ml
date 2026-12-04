@@ -195,6 +195,7 @@ PRODUCT_PACKAGES += \
     Launcher3ResCommon \
     LineageSdkResCommon \
     SettingsProviderResCommon \
+    SettingsResCommon \
     SystemUIResCommon \
     WifiResCommon
 
