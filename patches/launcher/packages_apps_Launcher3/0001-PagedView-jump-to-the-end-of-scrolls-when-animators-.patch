@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 4 Dec 2026 12:00:00 +0000
+Subject: [PATCH] PagedView: jump to the end of scrolls when animators are off
+
+With the animator duration scale at 0 (Remove animations), launcher
+state changes are instant, but PagedView scrolls with OverScroller,
+which ignores the scale. Page snaps, flings, springBack and RecentsView's
+free-scroll snaps still animate for up to several hundred milliseconds.
+On e-ink panels every intermediate frame costs a panel update.
+
+When ValueAnimator.areAnimatorsEnabled() is false, finish the scroller
+and move to its final position in one frame. That frame still reports a
+scroll, so subclasses that react to scrolling (RecentsView loads the
+visible task data) see the move; the next frame settles the page as
+before.
+---
+ src/com/android/launcher3/PagedView.java | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/src/com/android/launcher3/PagedView.java b/src/com/android/launcher3/PagedView.java
+index 6e86220..326f49d 100644
+--- a/src/com/android/launcher3/PagedView.java
++++ b/src/com/android/launcher3/PagedView.java
+@@ -16,6 +16,8 @@
+ 
+ package com.android.launcher3;
+ 
++import static android.animation.ValueAnimator.areAnimatorsEnabled;
++
+ import static com.android.app.animation.Interpolators.SCROLL;
+ import static com.android.launcher3.RemoveAnimationSettingsTracker.WINDOW_ANIMATION_SCALE_URI;
+ import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
+@@ -580,6 +582,12 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
+     }
+ 
+     protected boolean computeScrollHelper() {
++        if (!areAnimatorsEnabled() && !mScroller.isFinished()) {
++            mScroller.abortAnimation();
++            mOrientationHandler.setPrimary(this, VIEW_SCROLL_TO, mScroller.getCurrX());
++            invalidate();
++            return true;
++        }
+         if (mScroller.computeScrollOffset()) {
+             // Don't bother scrolling if the page does not need to be moved
+             int oldPos = mOrientationHandler.getPrimaryScroll(this);
+-- 
+2.54.0
+
