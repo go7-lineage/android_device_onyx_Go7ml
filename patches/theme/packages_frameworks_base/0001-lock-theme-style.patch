@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 4 Dec 2026 12:00:00 +0000
+Subject: [PATCH] SystemUI: optionally lock the theme style to theming_defaults
+
+theming_defaults is only read while booting into Setup Wizard. After
+that the style stored in theme_customization_overlay_packages wins, and
+the wallpaper picker rewrites it whenever a colour option is picked. A
+device that needs a fixed style, such as MONOCHROMATIC on an e-ink
+panel, loses it the first time the user touches the picker.
+
+Add config_themeStyleLocked. When true, ThemeOverlayController always
+takes the style from theming_defaults (the ro.boot.hardware.color entry
+or the wildcard) and ignores the stored one; colour sources picked by
+the user still apply. Defaults to false.
+---
+ packages/SystemUI/res/values/lineage_config.xml               | 4 ++++
+ .../com/android/systemui/theme/ThemeOverlayController.java    | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/packages/SystemUI/res/values/lineage_config.xml b/packages/SystemUI/res/values/lineage_config.xml
+index 39a6955..429397c 100644
+--- a/packages/SystemUI/res/values/lineage_config.xml
++++ b/packages/SystemUI/res/values/lineage_config.xml
+@@ -79,4 +79,8 @@
+ 
+     <!-- Whether to force notifications to take up the full width of the screen in landscape -->
+     <bool name="config_fullWidthNotificationsInLandscape">false</bool>
++
++    <!-- Whether to always use the theme style from theming_defaults, ignoring the style
++         saved in theme_customization_overlay_packages (e.g. by the wallpaper picker) -->
++    <bool name="config_themeStyleLocked">false</bool>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+index ea7a192..20a7212 100644
+--- a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
++++ b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+@@ -82,6 +82,7 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInterac
+ import com.android.systemui.keyguard.shared.model.KeyguardState;
+ import com.android.systemui.monet.ColorScheme;
+ import com.android.systemui.monet.DynamicColors;
++import com.android.systemui.res.R;
+ import com.android.systemui.settings.UserTracker;
+ import com.android.systemui.statusbar.policy.DeviceProvisionedController;
+ import com.android.systemui.statusbar.policy.DeviceProvisionedController.DeviceProvisionedListener;
+@@ -890,6 +891,9 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+ 
+     @ThemeStyle.Type
+     private int fetchThemeStyleFromSetting() {
++        if (mResources.getBoolean(R.bool.config_themeStyleLocked)) {
++            return getHardwareColorSetting().first;
++        }
+         // Allow-list of Style objects that can be created from a setting string, i.e. can be
+         // used as a system-wide theme.
+         // - Content intentionally excluded, intended for media player, not system-wide
+-- 
+2.54.0
+

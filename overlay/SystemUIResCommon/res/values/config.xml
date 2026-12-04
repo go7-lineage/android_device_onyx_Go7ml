@@ -7,6 +7,8 @@
     <!-- E-ink: no animated privacy dot in the status bar (match stock) -->
     <bool name="config_enablePrivacyDot">false</bool>
 
+    <bool name="config_themeStyleLocked">true</bool>
+
     <string name="quick_settings_tiles_default" translatable="false">internet,bt,caffeine,custom(io.github.go7_lineage.einkshim/io.github.go7_lineage.einkshim.ModeTile)</string>
     <string name="quick_settings_tiles_default_split" translatable="false">wifi,bt,caffeine,custom(io.github.go7_lineage.einkshim/io.github.go7_lineage.einkshim.ModeTile)</string>
     <string-array name="quick_settings_large_tiles_default_split" translatable="false">
