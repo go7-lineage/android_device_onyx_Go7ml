@@ -4,6 +4,8 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
+    <bool name="config_defaultAllAppsThemedIcons">true</bool>
+    <string name="config_defaultIconTheme" translatable="false">mono-icons:with-theme</string>
     <integer name="config_keyboardTaskFocusSnapAnimationDuration">1</integer>
     <integer name="config_pageSnapAnimationDuration">1</integer>
 </resources>

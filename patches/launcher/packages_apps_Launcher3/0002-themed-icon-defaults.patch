@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 4 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Launcher3: read the themed icon defaults from resources
+
+The home screen icon theme (icon_theme_id) and the app drawer's "Use
+themed icons in drawer" switch default to off in code, so a device
+can't ship them on without patching Launcher3.
+
+Take both defaults from overlayable resources instead:
+config_defaultIconTheme ("factory:theme", e.g. mono-icons:with-theme;
+empty keeps the current default of no theme) and
+config_defaultAllAppsThemedIcons (also the switch's defaultValue, so
+Home settings shows the effective state). Both only apply while the
+user hasn't changed the setting; turning themed icons off stores an
+explicit empty theme and false.
+---
+ res/values/lineage_config.xml                               | 6 ++++++
+ res/xml/launcher_preferences.xml                            | 2 +-
+ src/com/android/launcher3/LauncherPrefs.kt                  | 6 +++++-
+ src/com/android/launcher3/graphics/theme/ThemePreference.kt | 6 +++++-
+ 4 files changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/res/values/lineage_config.xml b/res/values/lineage_config.xml
+index 1001bc9..378adf4 100644
+--- a/res/values/lineage_config.xml
++++ b/res/values/lineage_config.xml
+@@ -26,6 +26,12 @@
+     <!-- Use fixed landscape mode by default -->
+     <bool name="config_defaultFixedLandscape">false</bool>
+ 
++    <!-- Icon theme used by default, as factory:theme (mono-icons:with-theme), or empty for none -->
++    <string name="config_defaultIconTheme" translatable="false"></string>
++
++    <!-- Use themed icons in the app drawer by default -->
++    <bool name="config_defaultAllAppsThemedIcons">false</bool>
++
+     <!-- Use a full-screen AppDrawer for SecondaryDisplayLauncher -->
+     <bool name="config_secondaryLauncherOnlyAppDrawer">false</bool>
+ </resources>
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index 3ef7795..8527795 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -70,7 +70,7 @@
+         android:key="pref_allapps_themed_icons"
+         android:title="@string/pref_themed_icons_title"
+         android:summary="@string/pref_themed_icons_summary"
+-        android:defaultValue="false"
++        android:defaultValue="@bool/config_defaultAllAppsThemedIcons"
+         android:persistent="true" />
+ 
+     <androidx.preference.PreferenceScreen
+diff --git a/src/com/android/launcher3/LauncherPrefs.kt b/src/com/android/launcher3/LauncherPrefs.kt
+index c624c35..e0abdfc 100644
+--- a/src/com/android/launcher3/LauncherPrefs.kt
++++ b/src/com/android/launcher3/LauncherPrefs.kt
+@@ -261,7 +261,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
+                 DefaultsValueProvider.get(context).enableTwoLineToggle
+             }
+ 
+-        @JvmField val ALLAPPS_THEMED_ICONS = backedUpItem("pref_allapps_themed_icons", false)
++        @JvmField
++        val ALLAPPS_THEMED_ICONS =
++            backedUpItem("pref_allapps_themed_icons", Boolean::class.java) { context ->
++                context.resources.getBoolean(R.bool.config_defaultAllAppsThemedIcons)
++            }
+         @JvmField val DRAWER_OPEN_KEYBOARD = backedUpItem("pref_drawer_open_keyboard", false)
+         @JvmField val SHOW_DESKTOP_LABELS = backedUpItem("pref_desktop_show_labels", true)
+         @JvmField val SHOW_DRAWER_LABELS = backedUpItem("pref_drawer_show_labels", true)
+diff --git a/src/com/android/launcher3/graphics/theme/ThemePreference.kt b/src/com/android/launcher3/graphics/theme/ThemePreference.kt
+index 3f8f102..4c448bf 100644
+--- a/src/com/android/launcher3/graphics/theme/ThemePreference.kt
++++ b/src/com/android/launcher3/graphics/theme/ThemePreference.kt
+@@ -20,6 +20,7 @@ import androidx.annotation.VisibleForTesting
+ import com.android.launcher3.ConstantItem
+ import com.android.launcher3.LauncherPrefs
+ import com.android.launcher3.LauncherPrefs.Companion.backedUpItem
++import com.android.launcher3.R
+ import com.android.launcher3.dagger.LauncherAppSingleton
+ import com.android.launcher3.graphics.theme.MonoIconThemeFactory.MONO_FACTORY_ID
+ import com.android.launcher3.graphics.theme.MonoIconThemeFactory.MONO_THEME_CONTROLLER
+@@ -99,7 +100,10 @@ private constructor(
+         @JvmField val MONO_THEME_VALUE = ThemeValue(MONO_FACTORY_ID, MONO_THEME_CONTROLLER.themeID)
+ 
+         private const val KEY_ICON_THEME = "icon_theme_id"
+-        private val THEME_ID = backedUpItem(KEY_ICON_THEME, "")
++        private val THEME_ID =
++            backedUpItem(KEY_ICON_THEME, String::class.java) { context ->
++                context.getString(R.string.config_defaultIconTheme)
++            }
+ 
+         @VisibleForTesting val LEGACY_MONO_THEME_ICON = backedUpItem("themed_icons", false)
+ 
+-- 
+2.54.0
+
