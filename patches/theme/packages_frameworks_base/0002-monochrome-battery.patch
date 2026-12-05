@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Sat, 5 Dec 2026 12:00:00 +0000
+Subject: [PATCH] SystemUI: draw every battery state in the default colours
+
+The unified battery icon fills with hard-coded green while charging,
+yellow in battery saver and red when the level is critical. On a
+greyscale e-ink panel these turn into mid greys that stand out against
+the otherwise black and white status bar and quick settings.
+
+Give the Charging, PowerSave and Error profiles the default fill, glyph
+and background of their theme. Charging and battery saver are still
+marked by the bolt and plus attribution; a critical level shows only as
+the fill level. Lineage's circle style takes its charging arc from
+DarkTheme.Charging and draws it white as well.
+---
+ .../battery/shared/ui/BatteryColors.kt         | 18 ++++++++++++------
+ 1 file changed, 12 insertions(+), 6 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
+index a167576..7ceb575 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
+@@ -64,15 +64,21 @@ sealed interface BatteryColors {
+         }
+ 
+         data object Charging : LightTheme() {
+-            override val fill = Color(0xFF18CC47)
++            override val glyph = Default.glyph
++            override val fill = Default.fill
++            override val backgroundWithGlyph = Default.backgroundWithGlyph
+         }
+ 
+         data object Error : LightTheme() {
+-            override val fill = Color(0xFFFF0E01)
++            override val glyph = Default.glyph
++            override val fill = Default.fill
++            override val backgroundWithGlyph = Default.backgroundWithGlyph
+         }
+ 
+         data object PowerSave : LightTheme() {
+-            override val fill = Color(0xFFFFC917)
++            override val glyph = Default.glyph
++            override val fill = Default.fill
++            override val backgroundWithGlyph = Default.backgroundWithGlyph
+         }
+ 
+         companion object {
+@@ -100,15 +106,15 @@ sealed interface BatteryColors {
+         }
+ 
+         data object Charging : DarkTheme() {
+-            override val fill = Color(0xFF18CC47)
++            override val fill = Default.fill
+         }
+ 
+         data object Error : DarkTheme() {
+-            override val fill = Color(0xFFFF0E01)
++            override val fill = Default.fill
+         }
+ 
+         data object PowerSave : DarkTheme() {
+-            override val fill = Color(0xFFFFC917)
++            override val fill = Default.fill
+         }
+ 
+         companion object {
+-- 
+2.54.0
+
