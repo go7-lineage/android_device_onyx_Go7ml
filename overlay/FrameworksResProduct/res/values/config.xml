@@ -6,4 +6,8 @@
 <resources>
     <!-- Light theme by default -->
     <integer name="config_defaultNightMode">1</integer>
+
+    <string-array name="theming_defaults" translatable="false">
+        <item>*|MONOCHROMATIC|home_wallpaper</item>
+    </string-array>
 </resources>
