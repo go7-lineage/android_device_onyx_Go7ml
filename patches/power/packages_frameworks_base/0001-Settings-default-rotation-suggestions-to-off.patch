@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Sat, 5 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Settings: default rotation suggestions to off
+
+With rotation locked, DisplayRotation keeps the accelerometer running
+only to offer rotation suggestions, and SHOW_ROTATION_SUGGESTIONS_DEFAULT
+turns those on. On an e-ink reader that stream wakes the SoC from its
+deepest idle state with every sample while a static page is shown: on
+the Go 7 a page drew 44.9 instead of 57.6 mA with this listener and
+flip-to-screen-off stopped.
+
+Default the setting to off. Auto-rotate still uses the sensor when it
+is turned on, and the setting can still be enabled.
+---
+ core/java/android/provider/Settings.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 090c41d..dd350c7 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -11591,7 +11591,7 @@ public final class Settings {
+          * @hide
+          */
+         public static final int SHOW_ROTATION_SUGGESTIONS_DEFAULT =
+-                SHOW_ROTATION_SUGGESTIONS_ENABLED;
++                SHOW_ROTATION_SUGGESTIONS_DISABLED;
+ 
+         /**
+          * The number of accepted rotation suggestions. Used to determine if the user has been
+-- 
+2.54.0
+
