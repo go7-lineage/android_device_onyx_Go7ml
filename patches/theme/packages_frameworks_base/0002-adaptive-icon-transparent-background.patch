@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Sat, 5 Dec 2026 12:00:00 +0000
+Subject: [PATCH] SettingsLib: keep transparent AdaptiveIcon backgrounds
+ transparent
+
+setBackgroundColor() tints the circle with a SRC_ATOP colour filter.
+SRC_ATOP keeps the destination colour where the filter colour has no
+alpha, so a transparent background leaves the ShapeDrawable's default
+paint, opaque black, and the icon becomes a black disc. A device that
+overlays the homepage palette backgrounds with transparent, such as a
+monochrome e-ink theme, gets a black disc for every injected homepage
+tile while Settings' own icons, whose circles are drawn from the same
+colours in XML, show none.
+
+Use SRC_IN: identical for opaque colours, and a transparent colour now
+gives a transparent circle.
+---
+ .../src/com/android/settingslib/widget/AdaptiveIcon.java        | 2 +-
+ .../src/com/android/settingslib/widget/AdaptiveIconTest.java    | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SettingsLib/AdaptiveIcon/src/com/android/settingslib/widget/AdaptiveIcon.java b/packages/SettingsLib/AdaptiveIcon/src/com/android/settingslib/widget/AdaptiveIcon.java
+index fc41c93..d4fae1a 100644
+--- a/packages/SettingsLib/AdaptiveIcon/src/com/android/settingslib/widget/AdaptiveIcon.java
++++ b/packages/SettingsLib/AdaptiveIcon/src/com/android/settingslib/widget/AdaptiveIcon.java
+@@ -96,7 +96,7 @@ public class AdaptiveIcon extends LayerDrawable {
+      */
+     public void setBackgroundColor(int color) {
+         mBackgroundColor = color;
+-        getDrawable(0).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
++        getDrawable(0).setColorFilter(color, PorterDuff.Mode.SRC_IN);
+         Log.d(TAG, "Setting background color " + mBackgroundColor);
+         mAdaptiveConstantState.mColor = color;
+     }
+diff --git a/packages/SettingsLib/tests/robotests/src/com/android/settingslib/widget/AdaptiveIconTest.java b/packages/SettingsLib/tests/robotests/src/com/android/settingslib/widget/AdaptiveIconTest.java
+index 71545b7..6ffa4ac 100644
+--- a/packages/SettingsLib/tests/robotests/src/com/android/settingslib/widget/AdaptiveIconTest.java
++++ b/packages/SettingsLib/tests/robotests/src/com/android/settingslib/widget/AdaptiveIconTest.java
+@@ -80,7 +80,7 @@ public class AdaptiveIconTest {
+ 
+         icon.setBackgroundColor(Color.BLUE);
+ 
+-        verify(background).setColorFilter(Color.BLUE, PorterDuff.Mode.SRC_ATOP);
++        verify(background).setColorFilter(Color.BLUE, PorterDuff.Mode.SRC_IN);
+     }
+ 
+     @Test
+-- 
+2.54.0
+
