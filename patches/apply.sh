@@ -15,12 +15,13 @@ declare -A PROJECTS=(
     [vendor_lineage]=vendor/lineage
     [system_vold]=system/vold
     [packages_apps_Launcher3]=packages/apps/Launcher3
+    [frameworks_av]=frameworks/av
 )
 ORDER_frontlight=(packages_frameworks_base system_sepolicy)
 # eink's sepolicy patch applies on top of frontlight's, keep it after
 ORDER_eink=(packages_frameworks_base system_sepolicy)
 ORDER_charging=(lineage-sdk vendor_lineage hardware_interfaces)
-ORDER_audio=(external_tinyalsa_new hardware_interfaces)
+ORDER_audio=(external_tinyalsa_new hardware_interfaces frameworks_av)
 ORDER_storage=(system_vold)
 ORDER_launcher=(packages_apps_Launcher3)
 ORDER_theme=(packages_frameworks_base)

@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Sun, 6 Dec 2026 23:00:00 +0000
+Subject: [PATCH] audioflinger: make OutputTrack writes wait for the
+ duplicating period
+
+OutputTrack sets its client proxy's minimum measure time from the
+downstream thread's period, clamped to 1..10 ms. ClientProxy::obtainBuffer
+does not wait at all when the timeout is below that minimum. The
+duplicating thread passes its own period as the timeout, so when that
+period is shorter than both downstream periods, OutputTrack::write never
+blocks and nothing paces the duplicating thread.
+
+On a device whose USB output has a 5 ms HAL buffer (the duplicating
+thread's period) and whose speaker and USB mixers run at 85 ms and 20 ms,
+ring and alarm sounds on speaker + USB drained the client's 500 ms buffer
+in 17 ms, overfilled both output tracks, dropped the rest ("no more
+overflow buffers"), then underran the client track until it was removed
+and restarted, twice a second. Both outputs played short chopped bursts.
+
+Take the duplicating thread's period into account as well, so a wait of
+one duplicating period really waits.
+---
+ services/audioflinger/Tracks.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/services/audioflinger/Tracks.cpp b/services/audioflinger/Tracks.cpp
+index b7b9231..7047d53 100644
+--- a/services/audioflinger/Tracks.cpp
++++ b/services/audioflinger/Tracks.cpp
+@@ -2398,7 +2398,9 @@ OutputTrack::OutputTrack(
+         mClientProxy->setVolumeLR(GAIN_MINIFLOAT_PACKED_UNITY);
+         mClientProxy->setSendLevel(0.0);
+         mClientProxy->setSampleRate(sampleRate);
+-        uint32_t waitTimeMs = (playbackThread->frameCount() * 1000) / playbackThread->sampleRate();
++        uint32_t waitTimeMs = std::min(
++                (playbackThread->frameCount() * 1000) / playbackThread->sampleRate(),
++                (sourceThread->frameCount() * 1000) / sourceThread->sampleRate());
+         mClientProxy->setMinMeasureMs(waitTimeMs);
+     } else {
+         ALOGW("%s(%d): Error creating output track on thread %d",
