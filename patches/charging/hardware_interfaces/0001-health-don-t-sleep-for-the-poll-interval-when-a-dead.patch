@@ -19,18 +19,21 @@ down in 3000" and powered off 63 s later, after the next 60 s poll.
 
 Take a timeout of 0 as well; -1 still means no deadline.
 ---
- health/utils/libhealthloop/HealthLoop.cpp | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+ health/utils/libhealthloop/HealthLoop.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/health/utils/libhealthloop/HealthLoop.cpp b/health/utils/libhealthloop/HealthLoop.cpp
-index 8501f33..840ca18 100644
+index 8501f33..4a1f980 100644
 --- a/health/utils/libhealthloop/HealthLoop.cpp
 +++ b/health/utils/libhealthloop/HealthLoop.cpp
-@@ -259,7 +259,7 @@ void HealthLoop::MainLoop(void) {
+@@ -259,7 +259,10 @@ void HealthLoop::MainLoop(void) {
          Heartbeat();
  
          mode_timeout = PrepareToWait();
 -        if (timeout < 0 || (mode_timeout > 0 && mode_timeout < timeout)) timeout = mode_timeout;
++        // PrepareToWait() returns 0 when an event is already due. Upstream only took timeouts
++        // above 0, so a due event waited awake_poll_interval_ instead (60 s while on battery):
++        // the off-mode charger powered off a minute late after an unplug. TODO: send upstream
 +        if (timeout < 0 || (mode_timeout >= 0 && mode_timeout < timeout)) timeout = mode_timeout;
          nevents = epoll_wait(epollfd_, events, eventct, timeout);
          if (nevents == -1) {
