@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <color name="user_icon_1">#ffffffff</color>
+    <color name="user_icon_2">#ffffffff</color>
+    <color name="user_icon_3">#ffffffff</color>
+    <color name="user_icon_4">#ffffffff</color>
+    <color name="user_icon_5">#ffffffff</color>
+    <color name="user_icon_6">#ffffffff</color>
+    <color name="user_icon_7">#ffffffff</color>
+    <color name="user_icon_8">#ffffffff</color>
+</resources>
