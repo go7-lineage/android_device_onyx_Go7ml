@@ -19,7 +19,7 @@ declare -A PROJECTS=(
 ORDER_frontlight=(packages_frameworks_base system_sepolicy)
 # eink's sepolicy patch applies on top of frontlight's, keep it after
 ORDER_eink=(packages_frameworks_base system_sepolicy)
-ORDER_charging=(lineage-sdk vendor_lineage)
+ORDER_charging=(lineage-sdk vendor_lineage hardware_interfaces)
 ORDER_audio=(external_tinyalsa_new hardware_interfaces)
 ORDER_storage=(system_vold)
 ORDER_launcher=(packages_apps_Launcher3)

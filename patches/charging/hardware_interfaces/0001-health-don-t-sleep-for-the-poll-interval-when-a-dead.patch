@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Sun, 6 Dec 2026 18:00:00 +0000
+Subject: [PATCH] health: don't sleep for the poll interval when a deadline is
+ due
+
+PrepareToWait() returns 0 when an event of the mode is already due, for
+example the charger's power-off time after an unplug. MainLoop() only
+takes the mode's timeout when it is above 0, so a due event falls back
+to awake_poll_interval_, which is periodic_chores_interval_fast * 1000
+(60 s by default) while no charger is online. The charger then sleeps a
+minute past its power-off time.
+
+In off-mode charging the deadline usually passes outside epoll_wait():
+each pass runs a battery update and a redraw, which take much longer
+than the charger's unplugged frame time. On an SM7225 with a 3 s
+unplugged shutdown time the charger logged "device unplugged: shutting
+down in 3000" and powered off 63 s later, after the next 60 s poll.
+
+Take a timeout of 0 as well; -1 still means no deadline.
+---
+ health/utils/libhealthloop/HealthLoop.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/health/utils/libhealthloop/HealthLoop.cpp b/health/utils/libhealthloop/HealthLoop.cpp
+index 8501f33..840ca18 100644
+--- a/health/utils/libhealthloop/HealthLoop.cpp
++++ b/health/utils/libhealthloop/HealthLoop.cpp
+@@ -259,7 +259,7 @@ void HealthLoop::MainLoop(void) {
+         Heartbeat();
+ 
+         mode_timeout = PrepareToWait();
+-        if (timeout < 0 || (mode_timeout > 0 && mode_timeout < timeout)) timeout = mode_timeout;
++        if (timeout < 0 || (mode_timeout >= 0 && mode_timeout < timeout)) timeout = mode_timeout;
+         nevents = epoll_wait(epollfd_, events, eventct, timeout);
+         if (nevents == -1) {
+             if (errno == EINTR) continue;
