@@ -1,2 +1,1 @@
 allow charger_vendor dri_device:dir search;
-dontaudit charger_vendor default_prop:file read;
