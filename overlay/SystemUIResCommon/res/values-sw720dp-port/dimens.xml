@@ -4,6 +4,6 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
-    <dimen name="notification_panel_margin_horizontal">0dp</dimen>
+    <dimen name="notification_panel_margin_horizontal">48dp</dimen>
     <dimen name="notification_side_paddings_single">16dp</dimen>
 </resources>
