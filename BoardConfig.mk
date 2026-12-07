@@ -86,7 +86,9 @@ BOARD_KERNEL_CMDLINE := \
     printk.devkmsg=on \
     deferred_probe_timeout=30 \
     clk_ignore_unused \
-    pd_ignore_unused
+    pd_ignore_unused \
+    rcu_nocbs=all \
+    rcutree.enable_rcu_lazy=1
 
 # Firmware files are ELF (DSP/GPU images) copied with PRODUCT_COPY_FILES (as db845c)
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
