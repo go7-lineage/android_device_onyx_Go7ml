@@ -71,6 +71,10 @@ on charger
     copy /metadata/go7ml/charge_end /sys/class/power_supply/pm7250b-charger/charge_control_end_threshold
     copy /metadata/go7ml/charge_start /sys/class/power_supply/pm7250b-charger/charge_control_start_threshold
 
+on early-boot
+    copy /metadata/go7ml/charge_end /sys/class/power_supply/pm7250b-charger/charge_control_end_threshold
+    copy /metadata/go7ml/charge_start /sys/class/power_supply/pm7250b-charger/charge_control_start_threshold
+
 on init
     write /proc/sys/kernel/sched_util_clamp_min_rt_default 0
     wait /dev/block/platform/soc@0/7c4000.mmc
