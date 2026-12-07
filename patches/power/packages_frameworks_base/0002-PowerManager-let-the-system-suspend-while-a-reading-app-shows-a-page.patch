@@ -1,0 +1,544 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 7 Dec 2026 21:27:34 +0200
+Subject: [PATCH] PowerManager: let the system suspend while a reading app
+ shows a page
+
+An e-ink panel keeps the page without power. So while a reading app
+shows a page and the user is not touching the device, the SoC can
+suspend with the screen on: the first tap or page key wakes it (the Go 7
+kernel keeps the touchscreen and page keys as wakeup sources while the
+display is on) and reaches the app as normal input. On the Go 7 a page
+drew 14.3 mA in suspend against about 35 mA awake.
+
+Release the default power group's display suspend blocker while every
+top app is on a list, the user has been idle for a delay, no wake lock
+keeps the screen on, Bluetooth is off and the device is not kept awake
+while charging. The list is the global setting
+eink_reading_suspend_packages (comma separated) or, while it is unset,
+config_einkReadingSuspendPackages (empty by default: off). The delay is
+eink_reading_suspend_delay_ms, 5 s by default, 1 s to 10 min. The
+device has to decouple auto-suspend from the display
+(config_powerDecoupleAutoSuspendModeFromDisplay) for the release to
+suspend. Partial wake locks still keep the system awake.
+
+The user activity timeouts run on uptime, which stops in suspend. After
+a suspend in reading idle, the default group's wake and user activity
+times move back by the time slept, and a wakeup alarm at the next
+timeout step lets the screen dim and turn off after the user's timeout
+as before. dumpsys power shows the state under "Reading suspend".
+---
+ core/res/res/values/config.xml                |   7 +
+ core/res/res/values/symbols.xml               |   1 +
+ .../com/android/server/power/PowerGroup.java  |  11 +
+ .../server/power/PowerManagerService.java     | 308 +++++++++++++++++-
+ 4 files changed, 326 insertions(+), 1 deletion(-)
+
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+index a19202f..7c9a4e0 100644
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -3090,6 +3090,13 @@
+     -->
+     <bool name="config_powerDecoupleAutoSuspendModeFromDisplay">false</bool>
+ 
++    <!-- Packages that let the system suspend while one of them is the top app with the screen on,
++         once the user has not touched the device for a few seconds (for e-ink readers, where the
++         panel keeps the page). Needs config_powerDecoupleAutoSuspendModeFromDisplay. The global
++         setting eink_reading_suspend_packages (comma separated) replaces this list when set; an
++         empty list turns the feature off. -->
++    <string-array name="config_einkReadingSuspendPackages" translatable="false" />
++
+     <!-- Power Management: Specifies whether to decouple the interactive state of the
+          device from the display on/off state.
+ 
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index f20a2b6..47c1d8d 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -2474,6 +2474,7 @@
+   <java-symbol type="string" name="enable_explore_by_touch_warning_title" />
+   <java-symbol type="string" name="enable_explore_by_touch_warning_message" />
+   <java-symbol type="bool" name="config_powerDecoupleAutoSuspendModeFromDisplay" />
++  <java-symbol type="array" name="config_einkReadingSuspendPackages" />
+   <java-symbol type="bool" name="config_powerDecoupleInteractiveModeFromDisplay" />
+   <java-symbol type="integer" name="config_minimumScreenOffTimeout" />
+   <java-symbol type="integer" name="config_screenTimeoutOverride" />
+diff --git a/services/core/java/com/android/server/power/PowerGroup.java b/services/core/java/com/android/server/power/PowerGroup.java
+index 5a83b1f..2a65809 100644
+--- a/services/core/java/com/android/server/power/PowerGroup.java
++++ b/services/core/java/com/android/server/power/PowerGroup.java
+@@ -471,6 +471,17 @@ public class PowerGroup {
+         mLastUserActivityEvent = event;
+     }
+ 
++    /**
++     * Moves the wake, user activity and button activity times back by {@code ms}, for time the
++     * system was suspended while this group stayed awake.
++     */
++    void shiftAwakeTimesBackLocked(long ms) {
++        mLastWakeTime -= ms;
++        mLastUserActivityTime -= ms;
++        mLastUserActivityTimeNoChangeLights -= ms;
++        mLastButtonActivityTime -= ms;
++    }
++
+     public long getLastUserActivityTimeNoChangeLightsLocked() {
+         return mLastUserActivityTimeNoChangeLights;
+     }
+diff --git a/services/core/java/com/android/server/power/PowerManagerService.java b/services/core/java/com/android/server/power/PowerManagerService.java
+index 02ad3cd..fa6883d 100644
+--- a/services/core/java/com/android/server/power/PowerManagerService.java
++++ b/services/core/java/com/android/server/power/PowerManagerService.java
+@@ -50,6 +50,7 @@ import android.annotation.RequiresPermission;
+ import android.annotation.UserIdInt;
+ import android.app.ActivityManager;
+ import android.app.ActivityManager.ProcessState;
++import android.app.AlarmManager;
+ import android.app.SynchronousUserSwitchObserver;
+ import android.app.compat.CompatChanges;
+ import android.compat.annotation.ChangeId;
+@@ -216,6 +217,12 @@ public final class PowerManagerService extends SystemService
+     // Message: Sent when waking up with proximity check.
+     private static final int MSG_WAKE_UP = 9;
+ 
++    // Message: re-check whether the user has been idle long enough for reading idle.
++    private static final int MSG_READING_IDLE_CHECK = 10;
++
++    // Message: resolve the reading suspend packages to app ids (outside mLock).
++    private static final int MSG_READING_IDLE_RESOLVE = 11;
++
+     // Dirty bit: mWakeLocks changed
+     private static final int DIRTY_WAKE_LOCKS = 1 << 0;
+     // Dirty bit: mWakefulness changed
+@@ -249,6 +256,9 @@ public final class PowerManagerService extends SystemService
+     // Dirty bit: device postured state has changed
+     private static final int DIRTY_POSTURED_STATE = 1 << 17;
+ 
++    // Dirty bit: the reading idle state has to be re-evaluated.
++    private static final int DIRTY_READING_IDLE = 1 << 18;
++
+     // Summarizes the state of all active wakelocks.
+     static final int WAKE_LOCK_CPU = 1 << 0;
+     static final int WAKE_LOCK_SCREEN_BRIGHT = 1 << 1;
+@@ -741,6 +751,63 @@ public final class PowerManagerService extends SystemService
+ 
+     private final SparseArray<UidState> mUidState = new SparseArray<>();
+ 
++    // Reading suspend: while every top app is on the reading suspend list and the user has not
++    // touched the device for the delay, the display suspend blocker is released with the screen
++    // on, so the kernel can suspend between page turns (an e-ink panel keeps the page). Input wakes
++    // the kernel and ends it through the normal user activity path.
++    private static final String READING_SUSPEND_PACKAGES = "eink_reading_suspend_packages";
++    private static final String READING_SUSPEND_DELAY_MS = "eink_reading_suspend_delay_ms";
++    private static final long READING_SUSPEND_DEFAULT_DELAY_MS = 5000;
++    private static final long READING_SUSPEND_MIN_DELAY_MS = 1000;
++    private static final long READING_SUSPEND_MAX_DELAY_MS = 10 * 60 * 1000;
++    // Gaps in uptime shorter than this are clock read jitter, not a suspend.
++    private static final long READING_IDLE_MIN_SLEEP_MS = 50;
++    private static final long READING_IDLE_MAX_ALARM_MS = 24 * 60 * 60 * 1000;
++
++    private AlarmManager mAlarmManager;
++    private String[] mReadingSuspendDefaultPackages = new String[0];
++    @GuardedBy("mLock")
++    private boolean mReadingSuspendPackagesRead;
++    @GuardedBy("mLock")
++    private String mReadingSuspendPackagesSetting;
++    @GuardedBy("mLock")
++    private SparseBooleanArray mReadingSuspendAppIds = new SparseBooleanArray();
++    @GuardedBy("mLock")
++    private long mReadingSuspendDelayMs = READING_SUSPEND_DEFAULT_DELAY_MS;
++    @GuardedBy("mLock")
++    private boolean mBluetoothOnSetting;
++    @GuardedBy("mLock")
++    private boolean mReadingIdle;
++    // elapsedRealtime - uptimeMillis when the reading idle sleep was last accounted for.
++    @GuardedBy("mLock")
++    private long mReadingIdleSleepBase;
++    @GuardedBy("mLock")
++    private long mReadingIdleActivityTime;
++    @GuardedBy("mLock")
++    private long mReadingIdleActivityTimeNoChangeLights;
++    // uptime when user activity was last seen to end reading idle; the delay restarts from it
++    // even if the event's own time is older (an input that arrived late after a slow resume).
++    @GuardedBy("mLock")
++    private long mReadingIdleRestartTime;
++    // elapsedRealtime of the pending wakeup alarm for the next screen timeout step, or -1.
++    @GuardedBy("mLock")
++    private long mReadingIdleAlarmTime = -1;
++    // uptime of the scheduled MSG_USER_ACTIVITY_TIMEOUT, or -1.
++    @GuardedBy("mLock")
++    private long mNextUserActivityTimeout = -1;
++    @GuardedBy("mLock")
++    private int mReadingIdleEntries;
++    @GuardedBy("mLock")
++    private long mReadingIdleSleptMs;
++
++    private final AlarmManager.OnAlarmListener mReadingIdleAlarmListener = () -> {
++        synchronized (mLock) {
++            mReadingIdleAlarmTime = -1;
++            mDirty |= DIRTY_READING_IDLE;
++            updatePowerStateLocked();
++        }
++    };
++
+     /** A mapping from Display Id to DisplayGroup Id. This is cached from DisplayManager. */
+     @GuardedBy("mLock")
+     private SparseIntArray mDisplayGroupIds = new SparseIntArray();
+@@ -1499,6 +1566,7 @@ public final class PowerManagerService extends SystemService
+ 
+     @SuppressWarnings("AndroidFrameworkSystemServerLock")
+     private void systemReady() {
++        mAlarmManager = mContext.getSystemService(AlarmManager.class);
+         synchronized (mLock) {
+             mSystemReady = true;
+             mDreamManager = getLocalService(DreamManagerInternal.class);
+@@ -1654,6 +1722,25 @@ public final class PowerManagerService extends SystemService
+         resolver.registerContentObserver(Settings.Global.getUriFor(
+                 Settings.Global.DEVICE_DEMO_MODE),
+                 false, mSettingsObserver, UserHandle.USER_SYSTEM);
++        final ContentObserver readingSuspendObserver = new ContentObserver(mHandler) {
++            @Override
++            public void onChange(boolean selfChange) {
++                synchronized (mLock) {
++                    updateReadingSuspendSettingsLocked(mContext.getContentResolver());
++                    mDirty |= DIRTY_READING_IDLE;
++                    updatePowerStateLocked();
++                }
++            }
++        };
++        resolver.registerContentObserver(Settings.Global.getUriFor(
++                READING_SUSPEND_PACKAGES),
++                false, readingSuspendObserver, UserHandle.USER_ALL);
++        resolver.registerContentObserver(Settings.Global.getUriFor(
++                READING_SUSPEND_DELAY_MS),
++                false, readingSuspendObserver, UserHandle.USER_ALL);
++        resolver.registerContentObserver(Settings.Global.getUriFor(
++                Settings.Global.BLUETOOTH_ON),
++                false, readingSuspendObserver, UserHandle.USER_ALL);
+ 
+         // Register for Lineage settings changes.
+         resolver.registerContentObserver(LineageSettings.System.getUriFor(
+@@ -1694,6 +1781,17 @@ public final class PowerManagerService extends SystemService
+         filter.addAction(Intent.ACTION_DOCK_EVENT);
+         mContext.registerReceiver(new DockReceiver(), filter, null, mHandler);
+ 
++        filter = new IntentFilter();
++        filter.addAction(Intent.ACTION_PACKAGE_ADDED);
++        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
++        filter.addDataScheme("package");
++        mContext.registerReceiver(new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                mHandler.sendEmptyMessage(MSG_READING_IDLE_RESOLVE);
++            }
++        }, filter, null, mHandler);
++
+         if (mFeatureFlags.isWaitForUserBootCompleteEnabled()) {
+             filter = new IntentFilter();
+             filter.addAction(Intent.ACTION_BOOT_COMPLETED);
+@@ -1709,6 +1807,9 @@ public final class PowerManagerService extends SystemService
+     void readConfigurationLocked() {
+         final Resources resources = mContext.getResources();
+ 
++        mReadingSuspendDefaultPackages = resources.getStringArray(
++                com.android.internal.R.array.config_einkReadingSuspendPackages);
++
+         mDecoupleHalAutoSuspendModeFromDisplayConfig = resources.getBoolean(
+                 com.android.internal.R.bool.config_powerDecoupleAutoSuspendModeFromDisplay);
+         mDecoupleHalInteractiveModeFromDisplayConfig = resources.getBoolean(
+@@ -1832,9 +1933,60 @@ public final class PowerManagerService extends SystemService
+                 LineageSettings.Secure.KEYBOARD_BRIGHTNESS, mKeyboardBrightnessDefault,
+                 UserHandle.USER_CURRENT);
+ 
++        updateReadingSuspendSettingsLocked(resolver);
++
+         mDirty |= DIRTY_SETTINGS;
+     }
+ 
++    @GuardedBy("mLock")
++    private void updateReadingSuspendSettingsLocked(ContentResolver resolver) {
++        // 1: on; 0: off; 2: turned off by airplane mode, back on when it ends.
++        mBluetoothOnSetting = Settings.Global.getInt(resolver,
++                Settings.Global.BLUETOOTH_ON, 0) == 1;
++        mReadingSuspendDelayMs = Math.max(READING_SUSPEND_MIN_DELAY_MS,
++                Math.min(READING_SUSPEND_MAX_DELAY_MS, Settings.Global.getLong(resolver,
++                        READING_SUSPEND_DELAY_MS, READING_SUSPEND_DEFAULT_DELAY_MS)));
++        final String packages = Settings.Global.getString(resolver, READING_SUSPEND_PACKAGES);
++        if (!mReadingSuspendPackagesRead
++                || !Objects.equals(packages, mReadingSuspendPackagesSetting)) {
++            mReadingSuspendPackagesRead = true;
++            mReadingSuspendPackagesSetting = packages;
++            mHandler.sendEmptyMessage(MSG_READING_IDLE_RESOLVE);
++        }
++    }
++
++    /** Resolves the reading suspend packages (unset: the config default) to app ids. */
++    private void resolveReadingSuspendPackages() {
++        final String setting;
++        synchronized (mLock) {
++            setting = mReadingSuspendPackagesSetting;
++        }
++        final String[] names = setting != null ? setting.split(",")
++                : mReadingSuspendDefaultPackages;
++        final SparseBooleanArray appIds = new SparseBooleanArray();
++        final PackageManager pm = mContext.getPackageManager();
++        for (String name : names) {
++            name = name.trim();
++            if (name.isEmpty()) {
++                continue;
++            }
++            try {
++                appIds.put(UserHandle.getAppId(pm.getPackageUid(name, 0)), true);
++            } catch (PackageManager.NameNotFoundException e) {
++                // Not installed: ACTION_PACKAGE_ADDED resolves the list again.
++            }
++        }
++        synchronized (mLock) {
++            if (!Objects.equals(setting, mReadingSuspendPackagesSetting)
++                    || (appIds.size() == 0 && mReadingSuspendAppIds.size() == 0)) {
++                return;
++            }
++            mReadingSuspendAppIds = appIds;
++            mDirty |= DIRTY_READING_IDLE;
++            updatePowerStateLocked();
++        }
++    }
++
+     @VisibleForTesting
+     @GuardedBy("mLock")
+     void handleSettingsChangedLocked() {
+@@ -2931,6 +3083,7 @@ public final class PowerManagerService extends SystemService
+             updateIsPoweredLocked(mDirty);
+             updateStayOnLocked(mDirty);
+             updateScreenBrightnessBoostLocked(mDirty);
++            applyReadingIdleSleepLocked();
+ 
+             // Phase 1: Update wakefulness.
+             // Loop because the wake lock and user activity computations are influenced
+@@ -2964,6 +3117,7 @@ public final class PowerManagerService extends SystemService
+ 
+             // Phase 6: Notify screen timeout policy changes if needed
+             notifyScreenTimeoutPolicyChangesLocked();
++            updateReadingIdleLocked(now);
+ 
+             // Phase 7: Update suspend blocker.
+             // Because we might release the last suspend blocker here, we need to make sure
+@@ -3375,6 +3529,7 @@ public final class PowerManagerService extends SystemService
+             return;
+         }
+         mHandler.removeMessages(MSG_USER_ACTIVITY_TIMEOUT);
++        mNextUserActivityTimeout = -1;
+ 
+         final long attentiveTimeout = mScreenTimeoutConstants.getAttentiveTimeoutLocked();
+         final long defaultSleepTimeout = mScreenTimeoutConstants
+@@ -3580,7 +3735,9 @@ public final class PowerManagerService extends SystemService
+         }
+     }
+ 
++    @GuardedBy("mLock")
+     private void scheduleUserInactivityTimeout(long timeMs) {
++        mNextUserActivityTimeout = timeMs;
+         final Message msg = mHandler.obtainMessage(MSG_USER_ACTIVITY_TIMEOUT);
+         msg.setAsynchronous(true);
+         mHandler.sendMessageAtTime(msg, timeMs);
+@@ -4511,6 +4668,124 @@ public final class PowerManagerService extends SystemService
+         }
+     }
+ 
++    @GuardedBy("mLock")
++    private void handleReadingTopChangeLocked() {
++        if (mReadingSuspendAppIds.size() > 0 || mReadingIdle) {
++            mHandler.sendEmptyMessage(MSG_READING_IDLE_CHECK);
++        }
++    }
++
++    /** True if there is a top app and every top app is on the reading suspend list. */
++    @GuardedBy("mLock")
++    private boolean isReadingAppOnTopLocked() {
++        boolean found = false;
++        for (int i = 0; i < mUidState.size(); i++) {
++            if (mUidState.valueAt(i).mProcState != ActivityManager.PROCESS_STATE_TOP) {
++                continue;
++            }
++            if (!mReadingSuspendAppIds.get(UserHandle.getAppId(mUidState.keyAt(i)))) {
++                return false;
++            }
++            found = true;
++        }
++        return found;
++    }
++
++    /**
++     * The user activity timeouts run on uptime, which stops while the kernel is suspended. After a
++     * suspend in reading idle, move the default group's wake and user activity times back by the
++     * time slept, so that the screen still dims and turns off after the user's timeout.
++     */
++    @GuardedBy("mLock")
++    private void applyReadingIdleSleepLocked() {
++        if (!mReadingIdle) {
++            return;
++        }
++        final PowerGroup group = mPowerGroups.get(Display.DEFAULT_DISPLAY_GROUP);
++        if (group.getLastUserActivityTimeLocked() != mReadingIdleActivityTime
++                || group.getLastUserActivityTimeNoChangeLightsLocked()
++                        != mReadingIdleActivityTimeNoChangeLights) {
++            // User activity since: the timeouts restart from it, and reading idle ends now.
++            mReadingIdleRestartTime = mClock.uptimeMillis();
++            return;
++        }
++        final long base = mClock.elapsedRealtime() - mClock.uptimeMillis();
++        final long slept = base - mReadingIdleSleepBase;
++        if (slept < READING_IDLE_MIN_SLEEP_MS) {
++            return;
++        }
++        mReadingIdleSleepBase = base;
++        group.shiftAwakeTimesBackLocked(slept);
++        mReadingIdleActivityTime = group.getLastUserActivityTimeLocked();
++        mReadingIdleActivityTimeNoChangeLights =
++                group.getLastUserActivityTimeNoChangeLightsLocked();
++        mReadingIdleSleptMs += slept;
++        mDirty |= DIRTY_USER_ACTIVITY;
++    }
++
++    @GuardedBy("mLock")
++    private void updateReadingIdleLocked(long now) {
++        final PowerGroup group = mPowerGroups.get(Display.DEFAULT_DISPLAY_GROUP);
++        boolean idle = false;
++        long idleTime = -1;
++        if (mReadingSuspendAppIds.size() > 0 && !mBluetoothOnSetting && !mStayOn
++                && mPowerGroups.size() == 1 && group.isBrightOrDimLocked()
++                && !group.hasWakeLockKeepingScreenOnLocked()
++                && !mScreenBrightnessBoostInProgress && isReadingAppOnTopLocked()) {
++            idleTime = Math.max(mReadingIdleRestartTime,
++                    Math.max(group.getLastUserActivityTimeLocked(),
++                            group.getLastUserActivityTimeNoChangeLightsLocked()))
++                    + mReadingSuspendDelayMs;
++            idle = now >= idleTime;
++        }
++        mHandler.removeMessages(MSG_READING_IDLE_CHECK);
++        if (!idle && idleTime > now) {
++            final Message msg = mHandler.obtainMessage(MSG_READING_IDLE_CHECK);
++            msg.setAsynchronous(true);
++            mHandler.sendMessageAtTime(msg, idleTime);
++        }
++        if (idle != mReadingIdle) {
++            if (idle) {
++                mReadingIdleSleepBase = mClock.elapsedRealtime() - mClock.uptimeMillis();
++                mReadingIdleActivityTime = group.getLastUserActivityTimeLocked();
++                mReadingIdleActivityTimeNoChangeLights =
++                        group.getLastUserActivityTimeNoChangeLightsLocked();
++                mReadingIdleEntries++;
++            }
++            mReadingIdle = idle;
++            Slog.i(TAG, "Reading idle " + (idle ? "on" : "off"));
++        }
++
++        // The user activity timeout message runs on uptime and would not fire while the kernel
++        // sleeps, so keep a wakeup alarm at the next screen timeout step.
++        long alarmTime = -1;
++        if (idle && mNextUserActivityTimeout >= 0
++                && mNextUserActivityTimeout - now < READING_IDLE_MAX_ALARM_MS) {
++            alarmTime = mClock.elapsedRealtime() + Math.max(0, mNextUserActivityTimeout - now);
++        }
++        final boolean alarmChanged = alarmTime == -1 || mReadingIdleAlarmTime == -1
++                ? alarmTime != mReadingIdleAlarmTime
++                : Math.abs(alarmTime - mReadingIdleAlarmTime) > 1000;
++        if (alarmChanged) {
++            mReadingIdleAlarmTime = alarmTime;
++            final long time = alarmTime;
++            mHandler.post(() -> setReadingIdleAlarm(time));
++        }
++    }
++
++    /** Sets (time >= 0, elapsedRealtime) or cancels the reading idle alarm, outside mLock. */
++    private void setReadingIdleAlarm(long time) {
++        if (mAlarmManager == null) {
++            return;
++        }
++        if (time < 0) {
++            mAlarmManager.cancel(mReadingIdleAlarmListener);
++        } else {
++            mAlarmManager.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, time,
++                    "PowerManagerService.readingIdle", mReadingIdleAlarmListener, mHandler);
++        }
++    }
++
+     /**
+      * Return true if we must keep a suspend blocker active on behalf of a power group.
+      */
+@@ -4536,7 +4811,9 @@ public final class PowerManagerService extends SystemService
+         for (int idx = 0; idx < mPowerGroups.size(); idx++) {
+             final PowerGroup powerGroup = mPowerGroups.valueAt(idx);
+             if (powerGroup.needSuspendBlockerLocked(mProximityPositive,
+-                    mSuspendWhenScreenOffDueToProximityConfig)) {
++                    mSuspendWhenScreenOffDueToProximityConfig)
++                    && !(mReadingIdle
++                            && powerGroup.getGroupId() == Display.DEFAULT_DISPLAY_GROUP)) {
+                 return true;
+             }
+         }
+@@ -4887,7 +5164,11 @@ public final class PowerManagerService extends SystemService
+             }
+             final boolean oldShouldAllow = state.mProcState
+                     <= ActivityManager.PROCESS_STATE_RECEIVER;
++            final boolean wasTop = state.mProcState == ActivityManager.PROCESS_STATE_TOP;
+             state.mProcState = procState;
++            if (wasTop != (procState == ActivityManager.PROCESS_STATE_TOP)) {
++                handleReadingTopChangeLocked();
++            }
+             if (state.mNumWakeLocks > 0) {
+                 if (doesIdleStateBlockWakeLocksLocked() || mLowPowerStandbyActive) {
+                     handleUidStateChangeLocked();
+@@ -4906,9 +5187,13 @@ public final class PowerManagerService extends SystemService
+             final int index = mUidState.indexOfKey(uid);
+             if (index >= 0) {
+                 UidState state = mUidState.valueAt(index);
++                final boolean wasTop = state.mProcState == ActivityManager.PROCESS_STATE_TOP;
+                 state.mProcState = ActivityManager.PROCESS_STATE_NONEXISTENT;
+                 state.mActive = false;
+                 mUidState.removeAt(index);
++                if (wasTop) {
++                    handleReadingTopChangeLocked();
++                }
+                 if ((doesIdleStateBlockWakeLocksLocked() || mLowPowerStandbyActive)
+                         && state.mNumWakeLocks > 0) {
+                     handleUidStateChangeLocked();
+@@ -5545,6 +5830,18 @@ public final class PowerManagerService extends SystemService
+             pw.println("Screen off timeout: " + screenOffTimeout + " ms");
+             pw.println("Screen dim duration: " + screenDimDuration + " ms");
+ 
++            pw.println();
++            pw.println("Reading suspend:");
++            pw.println("  packages setting=" + mReadingSuspendPackagesSetting
++                    + " default=" + Arrays.toString(mReadingSuspendDefaultPackages)
++                    + " app ids=" + mReadingSuspendAppIds);
++            pw.println("  delay=" + mReadingSuspendDelayMs + " ms, bluetooth on="
++                    + mBluetoothOnSetting);
++            pw.println("  idle=" + mReadingIdle + " entries=" + mReadingIdleEntries
++                    + " slept=" + mReadingIdleSleptMs + " ms, alarm at elapsed="
++                    + mReadingIdleAlarmTime + ", next user activity timeout (uptime)="
++                    + mNextUserActivityTimeout);
++
+             pw.println();
+             pw.print("UID states (changing=");
+             pw.print(mUidsChanging);
+@@ -6152,6 +6449,15 @@ public final class PowerManagerService extends SystemService
+                     cleanupProximity();
+                     ((Runnable) msg.obj).run();
+                     break;
++                case MSG_READING_IDLE_CHECK:
++                    synchronized (mLock) {
++                        mDirty |= DIRTY_READING_IDLE;
++                        updatePowerStateLocked();
++                    }
++                    break;
++                case MSG_READING_IDLE_RESOLVE:
++                    resolveReadingSuspendPackages();
++                    break;
+             }
+ 
+             return true;
+-- 
+2.54.0
+

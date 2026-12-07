@@ -29,4 +29,12 @@
     <bool name="config_dreamsSupported">false</bool>
 
     <integer name="def_accessibility_text_cursor_blink_interval_ms">0</integer>
+
+    <!-- E-ink: suspend between page turns while KOReader shows a page
+         (patches/power reading suspend); auto-suspend must follow the
+         display suspend blocker, not the display state -->
+    <bool name="config_powerDecoupleAutoSuspendModeFromDisplay">true</bool>
+    <string-array name="config_einkReadingSuspendPackages" translatable="false">
+        <item>org.koreader.launcher</item>
+    </string-array>
 </resources>
