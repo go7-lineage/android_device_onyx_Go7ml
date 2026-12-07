@@ -14,6 +14,7 @@ genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmi
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:typec@1500/power_supply     u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-05/c440000.spmi:pmic@5:pwm/leds                    u:object_r:sysfs_leds:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:typec@1500/typec            u:object_r:sysfs_typec:s0
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:typec@1500/usb_power_delivery   u:object_r:sysfs_usb_pd:s0
 genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-06/c440000.spmi:pmic@6:rtc@6100/rtc                u:object_r:sysfs_rtc:s0
 
 # eMMC: init.rc limits the discard size. The file alone: few domains may pass a sysfs_devices_block directory.

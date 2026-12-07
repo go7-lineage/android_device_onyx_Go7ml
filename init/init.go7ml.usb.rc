@@ -89,6 +89,9 @@ on property:sys.usb.config=accessory,audio_source,adb && property:sys.usb.config
 on post-fs
     start set_udc
 
+on early-boot
+    chown system system /sys/class/typec/port0/port_type
+
 service set_udc /vendor/bin/set_udc.sh
     class core
     user root
