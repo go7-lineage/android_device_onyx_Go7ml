@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 7 Dec 2026 18:00:00 +0000
+Subject: [PATCH] health: turn off the battery poll alarm while discharging
+
+On battery, HealthLoop arms a CLOCK_BOOTTIME_ALARM timerfd every
+periodic_chores_interval_slow seconds (600 by default), so the RTC wakes
+the device from suspend every 10 minutes.
+
+Since "hardware: Restart the timer on status update & unblocked"
+(768d7aab21b1), MainLoop() re-arms that alarm before it runs the event
+handlers. timerfd_settime() clears the expiration count, so the
+non-blocking read() in WakeAlarmEvent() fails with EAGAIN, logs
+"wakealarm_event: read wakealarm fd failed" and skips PeriodicChores().
+The wakeup only pushes the alarm another 600 s ahead: the device resumes
+every 601 s and reads nothing.
+
+On an SM7225 e-reader in deep Doze overnight, these were 6 wakeups per
+hour of about 0.6 s each, roughly 0.2 mA of a 5.7 mA suspend draw. Its
+fuel gauge reports capacity changes with power_supply uevents and wakes
+the device from suspend with its battery-empty interrupt, and while the
+device is awake the loop still polls every periodic_chores_interval_fast
+seconds.
+
+Default the slow interval to -1, which healthd.h documents as turning
+off periodic chores and wakeups in that state. The interval on a charger
+is unchanged.
+---
+ health/utils/libhealthloop/utils.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/health/utils/libhealthloop/utils.cpp b/health/utils/libhealthloop/utils.cpp
+index cd8c7a9..6ff466a 100644
+--- a/health/utils/libhealthloop/utils.cpp
++++ b/health/utils/libhealthloop/utils.cpp
+@@ -22,7 +22,7 @@ namespace health {
+ // Periodic chores fast interval in seconds
+ #define DEFAULT_PERIODIC_CHORES_INTERVAL_FAST (60 * 1)
+ // Periodic chores fast interval in seconds
+-#define DEFAULT_PERIODIC_CHORES_INTERVAL_SLOW (60 * 10)
++#define DEFAULT_PERIODIC_CHORES_INTERVAL_SLOW (-1)
+ 
+ void InitHealthdConfig(struct healthd_config* healthd_config) {
+     *healthd_config = {
