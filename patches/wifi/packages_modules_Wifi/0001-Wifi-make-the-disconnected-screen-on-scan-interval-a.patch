@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 7 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Wifi: make the disconnected screen-on scan interval
+ adjustable
+
+With the screen on and no network, Wi-Fi scans every 160 s once its
+schedule has run out. An e-reader keeps the screen on for hours while
+a page is shown, and on the Onyx Go 7 each of these scans costs about
+320 mAs, about 2 mA on average.
+
+Extend the disconnected schedule by doubling its last interval up to a
+longest interval read from Settings.Global
+wifi_disconnected_scan_max_interval_sec (default 600 s, at most
+3600 s), and follow changes to it. The first scans after a disconnect
+or a screen-on stay as fast as before; the connected schedule is
+unchanged.
+---
+ .../server/wifi/WifiConnectivityManager.java  | 68 ++++++++++++++++++-
+ .../wifi/WifiConnectivityManagerTest.java     | 16 +++++
+ 2 files changed, 83 insertions(+), 1 deletion(-)
+
+diff --git a/service/java/com/android/server/wifi/WifiConnectivityManager.java b/service/java/com/android/server/wifi/WifiConnectivityManager.java
+index 6aa53fa..814e223 100644
+--- a/service/java/com/android/server/wifi/WifiConnectivityManager.java
++++ b/service/java/com/android/server/wifi/WifiConnectivityManager.java
+@@ -31,6 +31,7 @@ import static com.android.server.wifi.proto.nano.WifiMetricsProto.ConnectionEven
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.app.AlarmManager;
++import android.database.ContentObserver;
+ import android.net.IpConfiguration;
+ import android.net.MacAddress;
+ import android.net.wifi.IPnoScanResultsCallback;
+@@ -55,6 +56,7 @@ import android.os.IBinder;
+ import android.os.PowerManager;
+ import android.os.Process;
+ import android.os.WorkSource;
++import android.provider.Settings;
+ import android.telephony.SubscriptionManager;
+ import android.telephony.TelephonyManager;
+ import android.text.TextUtils;
+@@ -77,6 +79,7 @@ import com.android.wifi.resources.R;
+ import java.io.FileDescriptor;
+ import java.io.PrintWriter;
+ import java.util.ArrayList;
++import java.util.Arrays;
+ import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.HashSet;
+@@ -257,8 +260,16 @@ public class WifiConnectivityManager {
+     // Scanning Schedules for screen-on periodic scan
+     // Default schedule used in case of invalid configuration
+     private static final int[] DEFAULT_SCANNING_SCHEDULE_SEC = {20, 40, 80, 160};
++    // Longest screen-on scan interval while disconnected, set in Settings > Network preferences
++    @VisibleForTesting
++    static final String DISCONNECTED_SCAN_MAX_INTERVAL_SETTING =
++            "wifi_disconnected_scan_max_interval_sec";
++    @VisibleForTesting
++    static final int DEFAULT_DISCONNECTED_SCAN_MAX_INTERVAL_SEC = 600;
++    private static final int MAX_DISCONNECTED_SCAN_MAX_INTERVAL_SEC = 3600;
+     private int[] mConnectedSingleScanScheduleSec;
+     private int[] mDisconnectedSingleScanScheduleSec;
++    private int[] mOverlayDisconnectedSingleScanScheduleSec;
+     private int[] mConnectedSingleSavedNetworkSingleScanScheduleSec;
+     // Scanning types for screen-on periodic scan. Should have one to one mapping with the scan
+     // schedules.
+@@ -3360,9 +3371,22 @@ public class WifiConnectivityManager {
+ 
+         // initialize scan schedule and scan type for disconnected scan.
+         if (mDisconnectedSingleScanScheduleSec == null) {
+-            mDisconnectedSingleScanScheduleSec = loadScanScheduleArrayFromOverlay(
++            mOverlayDisconnectedSingleScanScheduleSec = loadScanScheduleArrayFromOverlay(
+                     R.array.config_wifiDisconnectedScanIntervalScheduleSec,
+                     DEFAULT_SCANNING_SCHEDULE_SEC, "mDisconnectedSingleScanScheduleSec");
++            mDisconnectedSingleScanScheduleSec = extendScanSchedule(
++                    mOverlayDisconnectedSingleScanScheduleSec,
++                    readDisconnectedScanMaxIntervalSec());
++            localLog("Disconnected scan schedule: "
++                    + Arrays.toString(mDisconnectedSingleScanScheduleSec));
++            mFrameworkFacade.registerContentObserver(mContext,
++                    Settings.Global.getUriFor(DISCONNECTED_SCAN_MAX_INTERVAL_SETTING), false,
++                    new ContentObserver(mEventHandler) {
++                        @Override
++                        public void onChange(boolean selfChange) {
++                            updateDisconnectedScanSchedule();
++                        }
++                    });
+         }
+         if (mDisconnectedSingleScanType == null) {
+             mDisconnectedSingleScanType = loadScanTypeArrayFromOverlay(
+@@ -3385,6 +3409,48 @@ public class WifiConnectivityManager {
+         }
+     }
+ 
++    private int readDisconnectedScanMaxIntervalSec() {
++        return Math.min(MAX_DISCONNECTED_SCAN_MAX_INTERVAL_SEC,
++                mFrameworkFacade.getIntegerSetting(mContext, DISCONNECTED_SCAN_MAX_INTERVAL_SETTING,
++                        DEFAULT_DISCONNECTED_SCAN_MAX_INTERVAL_SEC));
++    }
++
++    /**
++     * Returns {@code schedule} with its last interval doubled until {@code maxSec}, ending at
++     * {@code maxSec}; unchanged if {@code maxSec} is not above the last interval.
++     */
++    @VisibleForTesting
++    static int[] extendScanSchedule(@NonNull int[] schedule, int maxSec) {
++        int last = schedule[schedule.length - 1];
++        if (maxSec <= last) {
++            return schedule;
++        }
++        List<Integer> steps = new ArrayList<>();
++        for (long next = 2L * last; next < maxSec; next *= 2) {
++            steps.add((int) next);
++        }
++        steps.add(maxSec);
++        int[] result = Arrays.copyOf(schedule, schedule.length + steps.size());
++        for (int i = 0; i < steps.size(); i++) {
++            result[schedule.length + i] = steps.get(i);
++        }
++        return result;
++    }
++
++    private void updateDisconnectedScanSchedule() {
++        if (mOverlayDisconnectedSingleScanScheduleSec == null) {
++            return;
++        }
++        int[] previous = mDisconnectedSingleScanScheduleSec;
++        mDisconnectedSingleScanScheduleSec = extendScanSchedule(
++                mOverlayDisconnectedSingleScanScheduleSec, readDisconnectedScanMaxIntervalSec());
++        localLog("Disconnected scan schedule: "
++                + Arrays.toString(mDisconnectedSingleScanScheduleSec));
++        if (mWifiState == WIFI_STATE_DISCONNECTED && mCurrentSingleScanScheduleSec == previous) {
++            setSingleScanningSchedule(mDisconnectedSingleScanScheduleSec);
++        }
++    }
++
+     /**
+      * Handler for WiFi state (connected/disconnected) changes
+      */
+diff --git a/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java b/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java
+index 542a2a8..25682fd 100644
+--- a/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java
++++ b/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java
+@@ -3336,6 +3336,22 @@ public class WifiConnectivityManagerTest extends WifiBaseTest {
+         checkWorkingWithDefaultSchedule();
+     }
+ 
++    /**
++     * Verify that the disconnected schedule is extended by doubling up to the set maximum.
++     */
++    @Test
++    public void testExtendScanSchedule() {
++        int[] schedule = {20, 40, 80, 160};
++        assertArrayEquals(schedule, WifiConnectivityManager.extendScanSchedule(schedule, 0));
++        assertArrayEquals(schedule, WifiConnectivityManager.extendScanSchedule(schedule, 160));
++        assertArrayEquals(new int[] {20, 40, 80, 160, 300},
++                WifiConnectivityManager.extendScanSchedule(schedule, 300));
++        assertArrayEquals(new int[] {20, 40, 80, 160, 320, 600},
++                WifiConnectivityManager.extendScanSchedule(schedule, 600));
++        assertArrayEquals(new int[] {20, 40, 80, 160, 320, 640, 1200},
++                WifiConnectivityManager.extendScanSchedule(schedule, 1200));
++    }
++
+     /**
+      * Verify that if configuration for single scan schedule has zero values, default
+      * schedule is being used.
+-- 
+2.54.0
+

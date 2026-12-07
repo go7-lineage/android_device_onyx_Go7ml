@@ -1,0 +1,197 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 7 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Settings: add a slider for how often Wi-Fi looks for networks
+ when not connected
+
+Network preferences gets a slider (3, 5, 10 or 20 minutes) for the
+longest interval between Wi-Fi scans while the screen is on and Wi-Fi
+isn't connected. It writes Settings.Global
+wifi_disconnected_scan_max_interval_sec, which the Wi-Fi service's
+connectivity manager reads (packages/modules/Wifi patch of the same
+topic). The default, 10 minutes, matches the Wi-Fi service's.
+---
+ res/values/cm_strings.xml                     |  14 ++
+ res/xml/wifi_configure_settings.xml           |   9 ++
+ ...ectedScanIntervalPreferenceController.java | 126 ++++++++++++++++++
+ 3 files changed, 149 insertions(+)
+ create mode 100644 src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java
+
+diff --git a/res/values/cm_strings.xml b/res/values/cm_strings.xml
+index 8b8d9ff..433d781 100644
+--- a/res/values/cm_strings.xml
++++ b/res/values/cm_strings.xml
+@@ -191,4 +191,18 @@
+     <string name="face_enrolling_close_to_continue">Fold phone during setup</string>
+     <string name="face_enrolling_close_to_continue_description">The phone must be folded to set up or use Face Unlock</string>
+     <string name="face_enrolling_do_it_later">Do it later</string>
++
++    <!-- Wi-Fi network preferences: how often to look for saved networks while the screen is on and Wi-Fi isn't connected -->
++    <string name="wifi_disconnected_scan_interval_title">Look for networks when not connected</string>
++    <plurals name="wifi_disconnected_scan_interval_summary">
++        <item quantity="one">Every %d minute while the screen is on. Looking less often saves battery, but a saved network may take longer to join.</item>
++        <item quantity="other">Every %d minutes while the screen is on. Looking less often saves battery, but a saved network may take longer to join.</item>
++    </plurals>
++    <plurals name="wifi_disconnected_scan_interval_state">
++        <item quantity="one">Every %d minute</item>
++        <item quantity="other">Every %d minutes</item>
++    </plurals>
++    <string name="wifi_disconnected_scan_interval_start_label">More often</string>
++    <string name="wifi_disconnected_scan_interval_end_label">Saves battery</string>
++    <string name="keywords_wifi_disconnected_scan_interval">scan, search, interval, battery</string>
+ </resources>
+diff --git a/res/xml/wifi_configure_settings.xml b/res/xml/wifi_configure_settings.xml
+index 2dfdb8c..0f5d818 100644
+--- a/res/xml/wifi_configure_settings.xml
++++ b/res/xml/wifi_configure_settings.xml
+@@ -35,6 +35,15 @@
+         settings:keywords="@string/keywords_wifi_notify_open_networks"
+         settings:controller="com.android.settings.wifi.NotifyOpenNetworksPreferenceController"/>
+ 
++    <com.android.settingslib.widget.SliderPreference
++        android:key="wifi_disconnected_scan_interval"
++        android:title="@string/wifi_disconnected_scan_interval_title"
++        android:persistent="false"
++        settings:keywords="@string/keywords_wifi_disconnected_scan_interval"
++        settings:textStart="@string/wifi_disconnected_scan_interval_start_label"
++        settings:textEnd="@string/wifi_disconnected_scan_interval_end_label"
++        settings:controller="com.android.settings.wifi.WifiDisconnectedScanIntervalPreferenceController"/>
++
+     <com.android.settings.spa.preference.ComposePreference
+         android:key="allow_wep_networks"
+         android:title="@string/wifi_allow_wep_networks"
+diff --git a/src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java b/src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java
+new file mode 100644
+index 0000000..6a627cf
+--- /dev/null
++++ b/src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java
+@@ -0,0 +1,126 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.wifi;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.annotation.VisibleForTesting;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.SliderPreferenceController;
++import com.android.settingslib.widget.SliderPreference;
++
++/**
++ * Longest interval between Wi-Fi scans while the screen is on and Wi-Fi isn't connected. Read by
++ * WifiConnectivityManager, which extends its disconnected scan schedule up to it.
++ */
++public class WifiDisconnectedScanIntervalPreferenceController extends SliderPreferenceController {
++
++    @VisibleForTesting
++    static final String SETTING = "wifi_disconnected_scan_max_interval_sec";
++    @VisibleForTesting
++    static final int[] INTERVALS_SEC = {180, 300, 600, 1200};
++    // Must match DEFAULT_DISCONNECTED_SCAN_MAX_INTERVAL_SEC in WifiConnectivityManager
++    @VisibleForTesting
++    static final int DEFAULT_INTERVAL_SEC = 600;
++
++    @Nullable
++    private SliderPreference mPreference;
++
++    public WifiDisconnectedScanIntervalPreferenceController(@NonNull Context context,
++            @NonNull String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_network;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++        if (mPreference != null) {
++            mPreference.setMin(getMin());
++            mPreference.setMax(getMax());
++            mPreference.setSliderIncrement(1);
++            mPreference.setTickVisible(true);
++        }
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        refreshSummary(preference);
++        updateStateDescription();
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object newValue) {
++        final boolean changed = super.onPreferenceChange(preference, newValue);
++        refreshSummary(preference);
++        updateStateDescription();
++        return changed;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        final int minutes = INTERVALS_SEC[getSliderPosition()] / 60;
++        return mContext.getResources().getQuantityString(
++                R.plurals.wifi_disconnected_scan_interval_summary, minutes, minutes);
++    }
++
++    @Override
++    public int getSliderPosition() {
++        final int seconds = Settings.Global.getInt(mContext.getContentResolver(), SETTING,
++                DEFAULT_INTERVAL_SEC);
++        int position = 0;
++        for (int i = 0; i < INTERVALS_SEC.length; i++) {
++            if (INTERVALS_SEC[i] <= seconds) {
++                position = i;
++            }
++        }
++        return position;
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        if (position < getMin() || position > getMax()) {
++            return false;
++        }
++        return Settings.Global.putInt(mContext.getContentResolver(), SETTING,
++                INTERVALS_SEC[position]);
++    }
++
++    @Override
++    public int getMax() {
++        return INTERVALS_SEC.length - 1;
++    }
++
++    @Override
++    public int getMin() {
++        return 0;
++    }
++
++    private void updateStateDescription() {
++        if (mPreference != null) {
++            final int minutes = INTERVALS_SEC[getSliderPosition()] / 60;
++            mPreference.setSliderStateDescription(mContext.getResources().getQuantityString(
++                    R.plurals.wifi_disconnected_scan_interval_state, minutes, minutes));
++        }
++    }
++}
+-- 
+2.54.0
+
