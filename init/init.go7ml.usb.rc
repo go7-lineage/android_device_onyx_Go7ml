@@ -91,6 +91,8 @@ on post-fs
 
 on early-boot
     chown system system /sys/class/typec/port0/port_type
+    chown system system /sys/class/typec/port0/power_role
+    chown system system /sys/class/typec/port0/data_role
 
 service set_udc /vendor/bin/set_udc.sh
     class core
