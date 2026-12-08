@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Tue, 8 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Settings: add a Never step to the Wi-Fi scan interval slider
+
+The slider's last step on the "Saves battery" side, Never, writes -1:
+Wi-Fi still looks for networks for a few minutes after the screen or
+Wi-Fi turns on, then stops until the next time (packages/modules/Wifi
+patch of the same topic). The summary says so.
+---
+ res/values/cm_strings.xml                     |  2 ++
+ ...ectedScanIntervalPreferenceController.java | 32 +++++++++++++++----
+ 2 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/res/values/cm_strings.xml b/res/values/cm_strings.xml
+index 433d781..f83d1ef 100644
+--- a/res/values/cm_strings.xml
++++ b/res/values/cm_strings.xml
+@@ -202,6 +202,8 @@
+         <item quantity="one">Every %d minute</item>
+         <item quantity="other">Every %d minutes</item>
+     </plurals>
++    <string name="wifi_disconnected_scan_interval_never">Never</string>
++    <string name="wifi_disconnected_scan_interval_never_summary">Only for a few minutes after the screen or Wi-Fi turns on. Saves the most battery, but a saved network that comes into range later is found only after the screen turns off or on again.</string>
+     <string name="wifi_disconnected_scan_interval_start_label">More often</string>
+     <string name="wifi_disconnected_scan_interval_end_label">Saves battery</string>
+     <string name="keywords_wifi_disconnected_scan_interval">scan, search, interval, battery</string>
+diff --git a/src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java b/src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java
+index 6a627cf..1fd01b4 100644
+--- a/src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java
++++ b/src/com/android/settings/wifi/WifiDisconnectedScanIntervalPreferenceController.java
+@@ -26,8 +26,12 @@ public class WifiDisconnectedScanIntervalPreferenceController extends SliderPref
+ 
+     @VisibleForTesting
+     static final String SETTING = "wifi_disconnected_scan_max_interval_sec";
++    // NEVER (the last step) keeps the first scans after screen-on or Wi-Fi on, then stops; must
++    // match DISCONNECTED_SCAN_NEVER in WifiConnectivityManager
+     @VisibleForTesting
+-    static final int[] INTERVALS_SEC = {180, 300, 600, 1200};
++    static final int NEVER = -1;
++    @VisibleForTesting
++    static final int[] INTERVALS_SEC = {180, 300, 600, 1200, NEVER};
+     // Must match DEFAULT_DISCONNECTED_SCAN_MAX_INTERVAL_SEC in WifiConnectivityManager
+     @VisibleForTesting
+     static final int DEFAULT_INTERVAL_SEC = 600;
+@@ -79,7 +83,11 @@ public class WifiDisconnectedScanIntervalPreferenceController extends SliderPref
+ 
+     @Override
+     public CharSequence getSummary() {
+-        final int minutes = INTERVALS_SEC[getSliderPosition()] / 60;
++        final int seconds = INTERVALS_SEC[getSliderPosition()];
++        if (seconds == NEVER) {
++            return mContext.getString(R.string.wifi_disconnected_scan_interval_never_summary);
++        }
++        final int minutes = seconds / 60;
+         return mContext.getResources().getQuantityString(
+                 R.plurals.wifi_disconnected_scan_interval_summary, minutes, minutes);
+     }
+@@ -88,9 +96,12 @@ public class WifiDisconnectedScanIntervalPreferenceController extends SliderPref
+     public int getSliderPosition() {
+         final int seconds = Settings.Global.getInt(mContext.getContentResolver(), SETTING,
+                 DEFAULT_INTERVAL_SEC);
++        if (seconds < 0) {
++            return INTERVALS_SEC.length - 1;
++        }
+         int position = 0;
+         for (int i = 0; i < INTERVALS_SEC.length; i++) {
+-            if (INTERVALS_SEC[i] <= seconds) {
++            if (INTERVALS_SEC[i] != NEVER && INTERVALS_SEC[i] <= seconds) {
+                 position = i;
+             }
+         }
+@@ -117,10 +128,17 @@ public class WifiDisconnectedScanIntervalPreferenceController extends SliderPref
+     }
+ 
+     private void updateStateDescription() {
+-        if (mPreference != null) {
+-            final int minutes = INTERVALS_SEC[getSliderPosition()] / 60;
+-            mPreference.setSliderStateDescription(mContext.getResources().getQuantityString(
+-                    R.plurals.wifi_disconnected_scan_interval_state, minutes, minutes));
++        if (mPreference == null) {
++            return;
++        }
++        final int seconds = INTERVALS_SEC[getSliderPosition()];
++        if (seconds == NEVER) {
++            mPreference.setSliderStateDescription(
++                    mContext.getString(R.string.wifi_disconnected_scan_interval_never));
++            return;
+         }
++        final int minutes = seconds / 60;
++        mPreference.setSliderStateDescription(mContext.getResources().getQuantityString(
++                R.plurals.wifi_disconnected_scan_interval_state, minutes, minutes));
+     }
+ }
+-- 
+2.54.0
+

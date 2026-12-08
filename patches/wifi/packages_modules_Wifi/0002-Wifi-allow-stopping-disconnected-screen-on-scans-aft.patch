@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Tue, 8 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Wifi: allow stopping disconnected screen-on scans after the
+ first ones
+
+A wifi_disconnected_scan_max_interval_sec below 0 ("Never" in Settings)
+keeps the overlay's disconnected schedule (20, 40, 80, 160 s by
+default) but schedules no further periodic scan once it has run out.
+The next screen-on, Wi-Fi toggle or disconnect starts it again, scans
+started by other apps (such as the Wi-Fi picker) still feed network
+selection, and screen-off PNO scans are unchanged. Switching the
+setting back to an interval while the scans are stopped restarts them.
+---
+ .../server/wifi/WifiConnectivityManager.java  | 45 +++++++++++++++----
+ .../wifi/WifiConnectivityManagerTest.java     |  2 +
+ 2 files changed, 38 insertions(+), 9 deletions(-)
+
+diff --git a/service/java/com/android/server/wifi/WifiConnectivityManager.java b/service/java/com/android/server/wifi/WifiConnectivityManager.java
+index 814e223..2815db4 100644
+--- a/service/java/com/android/server/wifi/WifiConnectivityManager.java
++++ b/service/java/com/android/server/wifi/WifiConnectivityManager.java
+@@ -267,6 +267,10 @@ public class WifiConnectivityManager {
+     @VisibleForTesting
+     static final int DEFAULT_DISCONNECTED_SCAN_MAX_INTERVAL_SEC = 600;
+     private static final int MAX_DISCONNECTED_SCAN_MAX_INTERVAL_SEC = 3600;
++    // Setting value: no periodic scans once the disconnected schedule has run out
++    @VisibleForTesting
++    static final int DISCONNECTED_SCAN_NEVER = -1;
++    private boolean mStopDisconnectedScansAfterSchedule;
+     private int[] mConnectedSingleScanScheduleSec;
+     private int[] mDisconnectedSingleScanScheduleSec;
+     private int[] mOverlayDisconnectedSingleScanScheduleSec;
+@@ -2436,8 +2440,12 @@ public class WifiConnectivityManager {
+                         getScheduledSingleScanType(mCurrentSingleScanScheduleIndex),
+                         getScheduledSingleScanIntervalMs(mCurrentSingleScanScheduleIndex));
+             }
+-            schedulePeriodicScanTimer(
+-                    getScheduledSingleScanIntervalMs(mCurrentSingleScanScheduleIndex));
++            if (isDisconnectedScheduleDone()) {
++                localLog("Disconnected scan schedule done, no more periodic scans");
++            } else {
++                schedulePeriodicScanTimer(
++                        getScheduledSingleScanIntervalMs(mCurrentSingleScanScheduleIndex));
++            }
+ 
+             // Set up the next scan interval in an exponential backoff fashion.
+             mCurrentSingleScanScheduleIndex++;
+@@ -3374,11 +3382,11 @@ public class WifiConnectivityManager {
+             mOverlayDisconnectedSingleScanScheduleSec = loadScanScheduleArrayFromOverlay(
+                     R.array.config_wifiDisconnectedScanIntervalScheduleSec,
+                     DEFAULT_SCANNING_SCHEDULE_SEC, "mDisconnectedSingleScanScheduleSec");
++            final int maxSec = readDisconnectedScanMaxIntervalSec();
++            mStopDisconnectedScansAfterSchedule = maxSec < 0;
+             mDisconnectedSingleScanScheduleSec = extendScanSchedule(
+-                    mOverlayDisconnectedSingleScanScheduleSec,
+-                    readDisconnectedScanMaxIntervalSec());
+-            localLog("Disconnected scan schedule: "
+-                    + Arrays.toString(mDisconnectedSingleScanScheduleSec));
++                    mOverlayDisconnectedSingleScanScheduleSec, maxSec);
++            logDisconnectedScanSchedule();
+             mFrameworkFacade.registerContentObserver(mContext,
+                     Settings.Global.getUriFor(DISCONNECTED_SCAN_MAX_INTERVAL_SETTING), false,
+                     new ContentObserver(mEventHandler) {
+@@ -3442,15 +3450,34 @@ public class WifiConnectivityManager {
+             return;
+         }
+         int[] previous = mDisconnectedSingleScanScheduleSec;
++        final int maxSec = readDisconnectedScanMaxIntervalSec();
++        mStopDisconnectedScansAfterSchedule = maxSec < 0;
+         mDisconnectedSingleScanScheduleSec = extendScanSchedule(
+-                mOverlayDisconnectedSingleScanScheduleSec, readDisconnectedScanMaxIntervalSec());
+-        localLog("Disconnected scan schedule: "
+-                + Arrays.toString(mDisconnectedSingleScanScheduleSec));
++                mOverlayDisconnectedSingleScanScheduleSec, maxSec);
++        logDisconnectedScanSchedule();
+         if (mWifiState == WIFI_STATE_DISCONNECTED && mCurrentSingleScanScheduleSec == previous) {
+             setSingleScanningSchedule(mDisconnectedSingleScanScheduleSec);
++            // Periodic scans stopped by "never" resume when it is switched off
++            if (mScreenOn && !mPeriodicScanTimerSet && !mStopDisconnectedScansAfterSchedule) {
++                startConnectivityScan(SCAN_ON_SCHEDULE);
++            }
+         }
+     }
+ 
++    private void logDisconnectedScanSchedule() {
++        localLog("Disconnected scan schedule: "
++                + Arrays.toString(mDisconnectedSingleScanScheduleSec)
++                + (mStopDisconnectedScansAfterSchedule ? ", then none" : ""));
++    }
++
++    private boolean isDisconnectedScheduleDone() {
++        return mStopDisconnectedScansAfterSchedule
++                && mWifiState == WIFI_STATE_DISCONNECTED
++                && mExternalSingleScanScheduleSec == null
++                && mCurrentSingleScanScheduleSec == mDisconnectedSingleScanScheduleSec
++                && mCurrentSingleScanScheduleIndex >= mCurrentSingleScanScheduleSec.length;
++    }
++
+     /**
+      * Handler for WiFi state (connected/disconnected) changes
+      */
+diff --git a/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java b/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java
+index 25682fd..ec8d611 100644
+--- a/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java
++++ b/service/tests/wifitests/src/com/android/server/wifi/WifiConnectivityManagerTest.java
+@@ -3344,6 +3344,8 @@ public class WifiConnectivityManagerTest extends WifiBaseTest {
+         int[] schedule = {20, 40, 80, 160};
+         assertArrayEquals(schedule, WifiConnectivityManager.extendScanSchedule(schedule, 0));
+         assertArrayEquals(schedule, WifiConnectivityManager.extendScanSchedule(schedule, 160));
++        assertArrayEquals(schedule, WifiConnectivityManager.extendScanSchedule(schedule,
++                WifiConnectivityManager.DISCONNECTED_SCAN_NEVER));
+         assertArrayEquals(new int[] {20, 40, 80, 160, 300},
+                 WifiConnectivityManager.extendScanSchedule(schedule, 300));
+         assertArrayEquals(new int[] {20, 40, 80, 160, 320, 600},
+-- 
+2.54.0
+
