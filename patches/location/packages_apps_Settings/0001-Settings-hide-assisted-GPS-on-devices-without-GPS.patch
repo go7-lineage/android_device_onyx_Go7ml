@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Settings: hide assisted GPS on devices without GPS
+
+The switch writes Settings.Global.ASSISTED_GPS_ENABLED, which only
+GnssLocationProvider reads. Location services create that provider only
+when there is a GNSS HAL, so on a device without
+android.hardware.location.gps the switch does nothing. Report it as
+unsupported there, which also keeps it out of search.
+---
+ .../android/settings/location/AgpsPreferenceController.java   | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/com/android/settings/location/AgpsPreferenceController.java b/src/com/android/settings/location/AgpsPreferenceController.java
+index 0b0bb73..187e22b 100644
+--- a/src/com/android/settings/location/AgpsPreferenceController.java
++++ b/src/com/android/settings/location/AgpsPreferenceController.java
+@@ -18,6 +18,7 @@ package com.android.settings.location;
+ 
+ import android.content.ContentResolver;
+ import android.content.Context;
++import android.content.pm.PackageManager;
+ import android.provider.Settings;
+ 
+ import androidx.preference.SwitchPreferenceCompat;
+@@ -40,7 +41,8 @@ public class AgpsPreferenceController extends LocationBasePreferenceController {
+ 
+     @AvailabilityStatus
+     public int getAvailabilityStatus() {
+-        return AVAILABLE;
++        return mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
+     }
+ 
+     @Override
+-- 
+2.54.0
+

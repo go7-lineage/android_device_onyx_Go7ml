@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] SetupWizard: hide Enhanced location without GPS
+
+Enhanced location writes Settings.Global.ASSISTED_GPS_ENABLED, which
+only GnssLocationProvider reads, and location services create that
+provider only when there is a GNSS HAL. Show the switch only on devices
+with android.hardware.location.gps, and leave the setting alone when the
+switch is hidden.
+---
+ .../privacy/LocationSettingsActivity.kt         | 17 +++++++++++------
+ 1 file changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/app/src/main/java/org/lineageos/setupwizard/privacy/LocationSettingsActivity.kt b/app/src/main/java/org/lineageos/setupwizard/privacy/LocationSettingsActivity.kt
+index e2bf221..dca55a2 100644
+--- a/app/src/main/java/org/lineageos/setupwizard/privacy/LocationSettingsActivity.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/privacy/LocationSettingsActivity.kt
+@@ -6,6 +6,7 @@
+ 
+ package org.lineageos.setupwizard.privacy
+ 
++import android.content.pm.PackageManager
+ import android.location.LocationManager
+ import android.os.Bundle
+ import android.os.Process
+@@ -31,7 +32,9 @@ class LocationSettingsActivity : BaseSetupWizardActivity() {
+         super.onCreate(savedInstanceState)
+         setDescriptionText(getString(R.string.location_summary))
+ 
+-        locationAgpsAccess.isVisible = userManager.isMainUser
++        locationAgpsAccess.isVisible =
++            userManager.isMainUser &&
++                packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)
+ 
+         itemAdapter.setOnItemSelectedListener { item ->
+             if (item is SwitchItem) {
+@@ -58,11 +61,13 @@ class LocationSettingsActivity : BaseSetupWizardActivity() {
+                 !locationAccess.isChecked,
+             )
+         }
+-        Settings.Global.putInt(
+-            contentResolver,
+-            Settings.Global.ASSISTED_GPS_ENABLED,
+-            if (locationAgpsAccess.isChecked) 1 else 0,
+-        )
++        if (locationAgpsAccess.isVisible) {
++            Settings.Global.putInt(
++                contentResolver,
++                Settings.Global.ASSISTED_GPS_ENABLED,
++                if (locationAgpsAccess.isChecked) 1 else 0,
++            )
++        }
+         super.onNextPressed()
+     }
+ 
+-- 
+2.54.0
+

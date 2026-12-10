@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apply port patches to a LineageOS 24.0 tree, safe to re-run
-# usage: apply.sh [topic ...]   (default: frontlight eink charging audio storage launcher theme power wifi)
+# usage: apply.sh [topic ...]   (default: frontlight eink charging audio storage launcher theme power wifi location)
 set -euo pipefail
 
 PATCHES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,6 +18,7 @@ declare -A PROJECTS=(
     [frameworks_av]=frameworks/av
     [packages_modules_Wifi]=packages/modules/Wifi
     [packages_apps_Settings]=packages/apps/Settings
+    [packages_apps_SetupWizard]=packages/apps/SetupWizard
 )
 ORDER_frontlight=(packages_frameworks_base system_sepolicy)
 # eink's sepolicy patch applies on top of frontlight's, keep it after
@@ -29,6 +30,7 @@ ORDER_launcher=(packages_apps_Launcher3)
 ORDER_theme=(packages_frameworks_base)
 ORDER_power=(packages_frameworks_base)
 ORDER_wifi=(packages_modules_Wifi packages_apps_Settings)
+ORDER_location=(packages_apps_Settings packages_apps_SetupWizard)
 
 die() { printf '\n*** ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -47,7 +49,7 @@ fi
 
 TOPICS=("$@")
 if (( ${#TOPICS[@]} == 0 )); then
-    TOPICS=(frontlight eink charging audio storage launcher theme power wifi)
+    TOPICS=(frontlight eink charging audio storage launcher theme power wifi location)
 fi
 
 for topic in "${TOPICS[@]}"; do
