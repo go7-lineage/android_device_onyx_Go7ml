@@ -12,7 +12,8 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base.mk)
 
 PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/tablet_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/tablet_core_hardware.xml
+    frameworks/native/data/etc/tablet_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/tablet_core_hardware.xml \
+    device/onyx/Go7ml/permissions/go7ml_unavailable_features.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/go7ml_unavailable_features.xml
 
 $(call inherit-product, device/onyx/Go7ml/device.mk)
 
