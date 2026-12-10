@@ -9,11 +9,11 @@
 
     <bool name="config_themeStyleLocked">true</bool>
 
-    <string name="quick_settings_tiles_default" translatable="false">internet,bt,caffeine,custom(io.github.go7_lineage.einkshim/io.github.go7_lineage.einkshim.ModeTile)</string>
-    <string name="quick_settings_tiles_default_split" translatable="false">wifi,bt,caffeine,custom(io.github.go7_lineage.einkshim/io.github.go7_lineage.einkshim.ModeTile)</string>
+    <string name="quick_settings_tiles_default" translatable="false">internet,bt,caffeine,custom(io.github.go7_lineage.einkshim/.ModeTile)</string>
+    <string name="quick_settings_tiles_default_split" translatable="false">wifi,bt,caffeine,custom(io.github.go7_lineage.einkshim/.ModeTile)</string>
     <string-array name="quick_settings_large_tiles_default_split" translatable="false">
         <item>caffeine</item>
-        <item>custom(io.github.go7_lineage.einkshim/io.github.go7_lineage.einkshim.ModeTile)</item>
+        <item>custom(io.github.go7_lineage.einkshim/.ModeTile)</item>
     </string-array>
 
     <!-- no minimum-tiles restriction -->
