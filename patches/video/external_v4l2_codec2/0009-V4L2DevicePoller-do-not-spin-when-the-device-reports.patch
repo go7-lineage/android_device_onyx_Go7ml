@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2DevicePoller: do not spin when the device reports POLLERR
+
+A mem2mem device answers a poll for buffers with POLLERR when a queue is
+in its error state, and also when neither queue has a buffer to wait for.
+The poll thread ignored POLLERR, found no buffers pending and asked for
+buffers again at once: a busy loop for as long as the state lasted.
+
+That state lasts when the driver gives up on a session (venus puts both
+queues in the error state and nothing is ever dequeued), and it can be
+reached while the output queue is not set up yet and every input buffer
+has been taken back.
+
+Report POLLERR to the poll thread. It then calls the client once, whose
+attempt to dequeue fails if a queue is in its error state, and it does not
+poll for buffers again until the next buffer is queued.
+---
+ v4l2/V4L2Device.cpp                        |  4 +++-
+ v4l2/V4L2DevicePoller.cpp                  | 13 ++++++++-----
+ v4l2/include/v4l2_codec2/v4l2/V4L2Device.h |  3 ++-
+ 3 files changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/v4l2/V4L2Device.cpp b/v4l2/V4L2Device.cpp
+index 57f0c5d..355bf64 100644
+--- a/v4l2/V4L2Device.cpp
++++ b/v4l2/V4L2Device.cpp
+@@ -1194,7 +1194,8 @@ int V4L2Device::ioctl(int request, void* arg) {
+     return HANDLE_EINTR(::ioctl(mDeviceFd.get(), request, arg));
+ }
+ 
+-bool V4L2Device::poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending) {
++bool V4L2Device::poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending,
++                      bool* errorPending) {
+     struct pollfd pollfds[2];
+     nfds_t nfds;
+     int pollfd = -1;
+@@ -1221,6 +1222,7 @@ bool V4L2Device::poll(bool pollDevice, bool pollBuffers, bool* eventPending, boo
+     }
+     *eventPending = (pollfd != -1 && pollfds[pollfd].revents & POLLPRI);
+     *buffersPending = (pollfd != -1 && pollfds[pollfd].revents & (POLLIN | POLLOUT));
++    *errorPending = (pollfd != -1 && pollfds[pollfd].revents & POLLERR);
+     return true;
+ }
+ 
+diff --git a/v4l2/V4L2DevicePoller.cpp b/v4l2/V4L2DevicePoller.cpp
+index b4add7d..f76c41b 100644
+--- a/v4l2/V4L2DevicePoller.cpp
++++ b/v4l2/V4L2DevicePoller.cpp
+@@ -123,16 +123,18 @@ void V4L2DevicePoller::devicePollTask() {
+ 
+         bool event_pending = false;
+         bool buffers_pending = false;
++        bool error_pending = false;
+ 
+         ALOGV("Polling device.");
+         bool poll_buffers = mPollBuffers.exchange(false);
+-        if (!mDevice->poll(true, poll_buffers, &event_pending, &buffers_pending)) {
++        if (!mDevice->poll(true, poll_buffers, &event_pending, &buffers_pending,
++                           &error_pending)) {
+             ALOGE("An error occurred while polling, calling error callback");
+             mClientTaskTunner->PostTask(FROM_HERE, mErrorCallback);
+             return;
+         }
+ 
+-        if (poll_buffers && !buffers_pending) {
++        if (poll_buffers && !buffers_pending && !error_pending) {
+             // If buffer polling was requested but the buffers are not pending,
+             // then set to poll buffers again in the next iteration.
+             mPollBuffers.exchange(true);
+@@ -142,9 +144,10 @@ void V4L2DevicePoller::devicePollTask() {
+             ALOGE("Failed to clear interrupting device poll.");
+         }
+ 
+-        if (buffers_pending || event_pending) {
+-            ALOGV("Poll returned, calling event callback. event_pending=%d buffers_pending=%d",
+-                  event_pending, buffers_pending);
++        if (buffers_pending || event_pending || error_pending) {
++            ALOGV("Poll returned, calling event callback. event_pending=%d buffers_pending=%d "
++                  "error_pending=%d",
++                  event_pending, buffers_pending, error_pending);
+             mClientTaskTunner->PostTask(FROM_HERE, base::Bind(mEventCallback, event_pending));
+         }
+     }
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h b/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
+index ca98315..6f47591 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
+@@ -435,7 +435,8 @@ public:
+     // - |pollBuffers| is true and |pollDevice| is true and there is new data to
+     //   be read from the device; in this case |*buffersPending| will be set to true.
+     // Returns false on error, true otherwise. This method should be called from a separate thread.
+-    bool poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending);
++    bool poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending,
++              bool* errorPending);
+ 
+     // These methods are used to interrupt the thread sleeping on poll() and force it to return
+     // regardless of device state, which is usually when the client is no longer interested in what

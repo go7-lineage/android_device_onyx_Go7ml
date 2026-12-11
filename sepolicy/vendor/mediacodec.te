@@ -1,0 +1,2 @@
+get_prop(mediacodec, vendor_minigbm_debug_prop)
+allow mediacodec device:dir r_dir_perms;

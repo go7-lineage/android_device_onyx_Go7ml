@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: set the input format with a 0x0 coded size
+
+The coded size of the stream is not known when the input format is set,
+and a default-constructed ui::Size is -1x-1. The venus driver clamps that
+to its maximum frame size and derives a 26 MB input buffer from it, which
+the 2 MB input buffers then fail to satisfy.
+
+Pass 0x0, the value the stateful decoder interface defines for a size the
+decoder parses from the stream.
+
+Taken from the dragon-q6a-lineageos project
+(patches/0013-v4l2_codec2-decoder-input-size-zero.patch).
+---
+ v4l2/V4L2Decoder.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index 52b63b1..821b33f 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -202,7 +202,7 @@ bool V4L2Decoder::setupInputFormat(const uint32_t inputPixelFormat, const size_t
+     }
+ 
+     // Setup the input format.
+-    auto format = mInputQueue->setFormat(inputPixelFormat, ui::Size(), inputBufferSize, 0);
++    auto format = mInputQueue->setFormat(inputPixelFormat, ui::Size(0, 0), inputBufferSize, 0);
+     if (!format) {
+         ALOGE("Failed to call IOCTL to set input format.");
+         return false;

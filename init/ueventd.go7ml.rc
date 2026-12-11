@@ -4,6 +4,7 @@
 # The msm card gets the same mode; only the composer would open a card, and it's pointed at onyx-epd.
 /dev/dri/card*            0666   system     graphics
 /dev/dri/renderD*         0666   system     graphics
+/dev/video*               0660   media      camera
 
 # remoteprocs, rmtfs, qrtr (as device/linaro/dragonboard/ueventd.common.rc)
 /dev/qcom_rmtfs_mem1      0660   system     system

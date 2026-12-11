@@ -1,0 +1,259 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] DecodeComponent: complete the works of frames the device
+ dropped
+
+A frame the device fails to decode comes back as an empty output buffer
+flagged V4L2_BUF_FLAG_ERROR, without the timestamp of its bitstream
+buffer (venus clears it for dropped frames). Its work was never completed,
+so the framework kept counting it against the pipeline and playback
+stalled after a few damaged frames, for example after a seek into the
+middle of a GOP.
+
+Count the dropped frames and, as frames come out in display order, treat
+the works that are older than the next output frame and still without a
+buffer as finished, as it is done for VP8/VP9 frames that are not shown.
+
+Taken from the dragon-q6a-lineageos project
+(patches/0023-v4l2_codec2-decoder-dropped-frames.patch).
+---
+ components/DecodeComponent.cpp                 | 17 ++++++++++++++---
+ .../v4l2_codec2/components/DecodeComponent.h   |  5 ++++-
+ .../v4l2_codec2/components/VideoDecoder.h      |  1 +
+ v4l2/V4L2DecodeComponent.cpp                   |  2 ++
+ v4l2/V4L2Decoder.cpp                           | 18 +++++++++++++++---
+ v4l2/V4L2Device.cpp                            |  7 +++++++
+ v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h    |  7 +++++--
+ v4l2/include/v4l2_codec2/v4l2/V4L2Device.h     |  1 +
+ 8 files changed, 49 insertions(+), 9 deletions(-)
+
+diff --git a/components/DecodeComponent.cpp b/components/DecodeComponent.cpp
+index 5fd42be..9542ebf 100644
+--- a/components/DecodeComponent.cpp
++++ b/components/DecodeComponent.cpp
+@@ -249,6 +249,7 @@ void DecodeComponent::stopTask() {
+     mIsDraining = false;
+     mOutputDelay = 0;
+     mOutputDelayChanged = false;
++    mNumDroppedFrames = 0;
+ 
+     releaseTask();
+ }
+@@ -549,15 +550,23 @@ void DecodeComponent::onOutputFrameReady(std::unique_ptr<VideoFrame> frame) {
+ 
+     // Check no-show frame by timestamps for VP8/VP9 cases before reporting the current work.
+     if (mIntfImpl->getVideoCodec() == VideoCodec::VP8 ||
+-        mIntfImpl->getVideoCodec() == VideoCodec::VP9) {
+-        detectNoShowFrameWorksAndReportIfFinished(work->input.ordinal);
++        mIntfImpl->getVideoCodec() == VideoCodec::VP9 || mNumDroppedFrames > 0) {
++        const size_t found = detectNoShowFrameWorksAndReportIfFinished(work->input.ordinal);
++        mNumDroppedFrames -= std::min(found, mNumDroppedFrames);
+     }
+ 
+     mOutputBitstreamIds.push(bitstreamId);
+     pumpReportWork();
+ }
+ 
+-void DecodeComponent::detectNoShowFrameWorksAndReportIfFinished(
++void DecodeComponent::onFrameDropped() {
++    ALOGV("%s()", __func__);
++    ALOG_ASSERT(mDecoderTaskRunner->RunsTasksInCurrentSequence());
++
++    mNumDroppedFrames++;
++}
++
++size_t DecodeComponent::detectNoShowFrameWorksAndReportIfFinished(
+         const C2WorkOrdinalStruct& currOrdinal) {
+     ATRACE_CALL();
+     ALOGV("%s()", __func__);
+@@ -586,6 +595,7 @@ void DecodeComponent::detectNoShowFrameWorksAndReportIfFinished(
+ 
+     // Try to report works with no-show frame.
+     for (const int32_t bitstreamId : noShowFrameBitstreamIds) reportWorkIfFinished(bitstreamId);
++    return noShowFrameBitstreamIds.size();
+ }
+ 
+ void DecodeComponent::pumpReportWork() {
+@@ -720,6 +730,7 @@ void DecodeComponent::flushTask() {
+ 
+     mDecoder->flush();
+     reportAbandonedWorks();
++    mNumDroppedFrames = 0;
+ 
+     // Pending EOS work will be abandoned here due to component flush if any.
+     mIsDraining = false;
+diff --git a/components/include/v4l2_codec2/components/DecodeComponent.h b/components/include/v4l2_codec2/components/DecodeComponent.h
+index 6a48bde..b5a6c8a 100644
+--- a/components/include/v4l2_codec2/components/DecodeComponent.h
++++ b/components/include/v4l2_codec2/components/DecodeComponent.h
+@@ -74,10 +74,11 @@ protected:
+                                                       HalPixelFormat pixelFormat,
+                                                       size_t numBuffers, uint32_t outputDelay);
+     // Detect and report works with no-show frame, only used at VP8 and VP9.
+-    void detectNoShowFrameWorksAndReportIfFinished(const C2WorkOrdinalStruct& currOrdinal);
++    size_t detectNoShowFrameWorksAndReportIfFinished(const C2WorkOrdinalStruct& currOrdinal);
+ 
+     // Finish callbacks of each method.
+     void onOutputFrameReady(std::unique_ptr<VideoFrame> frame);
++    void onFrameDropped();
+     void onDecodeDone(int32_t bitstreamId, VideoDecoder::DecodeStatus status);
+     void onDrainDone(VideoDecoder::DecodeStatus status);
+     void onFlushDone();
+@@ -124,6 +125,8 @@ protected:
+     uint32_t mOutputDelay = 0;
+     bool mOutputDelayChanged = false;
+ 
++    size_t mNumDroppedFrames = 0;
++
+     // The mutex lock to synchronize start/stop/reset/release calls.
+     std::mutex mStartStopLock;
+ 
+diff --git a/components/include/v4l2_codec2/components/VideoDecoder.h b/components/include/v4l2_codec2/components/VideoDecoder.h
+index d9b7610..cd7a822 100644
+--- a/components/include/v4l2_codec2/components/VideoDecoder.h
++++ b/components/include/v4l2_codec2/components/VideoDecoder.h
+@@ -31,6 +31,7 @@ public:
+             uint32_t outputDelay)>;
+     using DecodeCB = ::base::OnceCallback<void(DecodeStatus)>;
+     using OutputCB = ::base::RepeatingCallback<void(std::unique_ptr<VideoFrame>)>;
++    using DropFrameCB = ::base::RepeatingCallback<void()>;
+     using ErrorCB = ::base::RepeatingCallback<void()>;
+ 
+     virtual ~VideoDecoder();
+diff --git a/v4l2/V4L2DecodeComponent.cpp b/v4l2/V4L2DecodeComponent.cpp
+index 284b094..7bf67b4 100644
+--- a/v4l2/V4L2DecodeComponent.cpp
++++ b/v4l2/V4L2DecodeComponent.cpp
+@@ -104,6 +104,8 @@ void V4L2DecodeComponent::startTask(c2_status_t* status, ::base::WaitableEvent*
+                                                          ::base::Unretained(this)),
+                                    ::base::BindRepeating(&V4L2DecodeComponent::onOutputFrameReady,
+                                                          ::base::Unretained(this)),
++                                   ::base::BindRepeating(&V4L2DecodeComponent::onFrameDropped,
++                                                         ::base::Unretained(this)),
+                                    ::base::BindRepeating(&V4L2DecodeComponent::reportError,
+                                                          ::base::Unretained(this), C2_CORRUPTED),
+                                    mDecoderTaskRunner, mIsSecure);
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index ef29555..0c4db40 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -85,12 +85,14 @@ bool waitForDRC(const C2ConstLinearBlock& input, std::optional<VideoCodec> codec
+ // static
+ std::unique_ptr<VideoDecoder> V4L2Decoder::Create(
+         uint32_t debugStreamId, const VideoCodec& codec, const size_t inputBufferSize,
+-        const size_t minNumOutputBuffers, GetPoolCB getPoolCb, OutputCB outputCb, ErrorCB errorCb,
++        const size_t minNumOutputBuffers, GetPoolCB getPoolCb, OutputCB outputCb,
++        DropFrameCB dropFrameCb, ErrorCB errorCb,
+         scoped_refptr<::base::SequencedTaskRunner> taskRunner, bool isSecure) {
+     std::unique_ptr<V4L2Decoder> decoder =
+             ::base::WrapUnique<V4L2Decoder>(new V4L2Decoder(debugStreamId, taskRunner));
+     if (!decoder->start(codec, inputBufferSize, minNumOutputBuffers, std::move(getPoolCb),
+-                        std::move(outputCb), std::move(errorCb), isSecure)) {
++                        std::move(outputCb), std::move(dropFrameCb), std::move(errorCb),
++                        isSecure)) {
+         return nullptr;
+     }
+     return decoder;
+@@ -132,7 +134,7 @@ V4L2Decoder::~V4L2Decoder() {
+ 
+ bool V4L2Decoder::start(const VideoCodec& codec, const size_t inputBufferSize,
+                         const size_t minNumOutputBuffers, GetPoolCB getPoolCb, OutputCB outputCb,
+-                        ErrorCB errorCb, bool isSecure) {
++                        DropFrameCB dropFrameCb, ErrorCB errorCb, bool isSecure) {
+     ATRACE_CALL();
+     ALOGV("%s(codec=%s, inputBufferSize=%zu, minNumOutputBuffers=%zu)", __func__,
+           VideoCodecToString(codec), inputBufferSize, minNumOutputBuffers);
+@@ -141,6 +143,7 @@ bool V4L2Decoder::start(const VideoCodec& codec, const size_t inputBufferSize,
+     mMinNumOutputBuffers = minNumOutputBuffers;
+     mGetPoolCb = std::move(getPoolCb);
+     mOutputCb = std::move(outputCb);
++    mDropFrameCb = std::move(dropFrameCb);
+     mErrorCb = std::move(errorCb);
+     mCodec = codec;
+     mIsSecure = isSecure;
+@@ -690,11 +693,20 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+         mFrameAtDevice.erase(it);
+ 
+         if (bytesUsed > 0) {
++            if (mNumDroppedFrames > 0) {
++                ALOGW("Dropped %zu frames that failed to decode", mNumDroppedFrames);
++                mNumDroppedFrames = 0;
++            }
+             ALOGV("Send output frame(bitstreamId=%d) to client", bitstreamId);
+             frame->setBitstreamId(bitstreamId);
+             frame->setVisibleRect(mVisibleRect);
+             mOutputCb.Run(std::move(frame));
+         } else {
++            if (dequeuedBuffer->isError() && !isLast) {
++                mNumDroppedFrames++;
++                mDropFrameCb.Run();
++            }
++
+             // Workaround(b/168750131): If the buffer is not enqueued before the next drain is done,
+             // then the driver will fail to notify EOS. So we recycle the buffer immediately.
+             ALOGV("Recycle empty buffer %zu back to V4L2 output queue.", bufferId);
+diff --git a/v4l2/V4L2Device.cpp b/v4l2/V4L2Device.cpp
+index f8df182..57f0c5d 100644
+--- a/v4l2/V4L2Device.cpp
++++ b/v4l2/V4L2Device.cpp
+@@ -640,6 +640,13 @@ bool V4L2ReadableBuffer::isKeyframe() const {
+     return mBufferData->mV4l2Buffer.flags & V4L2_BUF_FLAG_KEYFRAME;
+ }
+ 
++bool V4L2ReadableBuffer::isError() const {
++    DCHECK_CALLED_ON_VALID_SEQUENCE(mSequenceChecker);
++    ALOG_ASSERT(mBufferData);
++
++    return mBufferData->mV4l2Buffer.flags & V4L2_BUF_FLAG_ERROR;
++}
++
+ struct timeval V4L2ReadableBuffer::getTimeStamp() const {
+     DCHECK_CALLED_ON_VALID_SEQUENCE(mSequenceChecker);
+     ALOG_ASSERT(mBufferData);
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+index 7dba7ef..b3a7f9f 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+@@ -41,7 +41,8 @@ public:
+     static std::unique_ptr<VideoDecoder> Create(
+             uint32_t debugStreamId, const VideoCodec& codec, const size_t inputBufferSize,
+             const size_t minNumOutputBuffers, GetPoolCB getPoolCB, OutputCB outputCb,
+-            ErrorCB errorCb, scoped_refptr<::base::SequencedTaskRunner> taskRunner, bool isSecure);
++            DropFrameCB dropFrameCb, ErrorCB errorCb,
++            scoped_refptr<::base::SequencedTaskRunner> taskRunner, bool isSecure);
+     ~V4L2Decoder() override;
+ 
+     void decode(std::unique_ptr<ConstBitstreamBuffer> buffer, DecodeCB decodeCb) override;
+@@ -72,7 +73,7 @@ private:
+     V4L2Decoder(uint32_t debugStreamId, scoped_refptr<::base::SequencedTaskRunner> taskRunner);
+     bool start(const VideoCodec& codec, const size_t inputBufferSize,
+                const size_t minNumOutputBuffers, GetPoolCB getPoolCb, OutputCB outputCb,
+-               ErrorCB errorCb, bool isSecure);
++               DropFrameCB dropFrameCb, ErrorCB errorCb, bool isSecure);
+     bool setupInputFormat(const uint32_t inputPixelFormat, const size_t inputBufferSize);
+ 
+     // Sets minimal resolution and allocates minimal amount of output buffers for
+@@ -135,8 +136,10 @@ private:
+     uint32_t mOutputDelay = 0;
+     GetPoolCB mGetPoolCb;
+     OutputCB mOutputCb;
++    DropFrameCB mDropFrameCb;
+     DecodeCB mDrainCb;
+     ErrorCB mErrorCb;
++    size_t mNumDroppedFrames = 0;
+ 
+     ui::Size mCodedSize;
+     Rect mVisibleRect;
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h b/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
+index b243d47..ca98315 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
+@@ -161,6 +161,7 @@ public:
+     bool isLast() const;
+     // Returns whether the V4L2_BUF_FLAG_KEYFRAME flag is set for this buffer.
+     bool isKeyframe() const;
++    bool isError() const;
+     // Return the timestamp set by the driver on this buffer.
+     struct timeval getTimeStamp() const;
+     // Returns the number of planes in this buffer.

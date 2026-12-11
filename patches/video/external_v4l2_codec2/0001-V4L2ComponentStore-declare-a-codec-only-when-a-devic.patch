@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2ComponentStore: declare a codec only when a device
+ supports it
+
+A codec enabled by its ro.vendor.v4l2_codec2.* property was declared even
+when no V4L2 device offered it: the driver not loaded or failed to probe,
+or a firmware without that codec. The framework ranks the component first,
+and players that do not fall back to another decoder then cannot play that
+format at all.
+
+Ask the devices for the coded format before declaring a component, so the
+software codecs stay the only choice when the hardware is not there.
+---
+ v4l2/V4L2ComponentFactory.cpp                 | 11 +++++
+ v4l2/V4L2ComponentStore.cpp                   | 41 +++++++++++++------
+ .../v4l2_codec2/v4l2/V4L2ComponentFactory.h   |  2 +
+ 3 files changed, 42 insertions(+), 12 deletions(-)
+
+diff --git a/v4l2/V4L2ComponentFactory.cpp b/v4l2/V4L2ComponentFactory.cpp
+index 4493a22..f7824d9 100644
+--- a/v4l2/V4L2ComponentFactory.cpp
++++ b/v4l2/V4L2ComponentFactory.cpp
+@@ -38,6 +38,17 @@ std::unique_ptr<V4L2ComponentFactory> V4L2ComponentFactory::create(
+     return std::make_unique<V4L2ComponentFactory>(componentName, isEncoder, std::move(reflector));
+ }
+ 
++bool V4L2ComponentFactory::isSupportedByDevice(const std::string& componentName) {
++    const auto codec = V4L2ComponentName::getCodec(componentName);
++    if (!codec) return false;
++
++    const V4L2Device::Type type = V4L2ComponentName::isEncoder(componentName)
++                                          ? V4L2Device::Type::kEncoder
++                                          : V4L2Device::Type::kDecoder;
++    return !V4L2Device::getSupportedProfiles(type, {V4L2Device::videoCodecToPixFmt(*codec)})
++                    .empty();
++}
++
+ V4L2ComponentFactory::V4L2ComponentFactory(const std::string& componentName, bool isEncoder,
+                                            std::shared_ptr<C2ReflectorHelper> reflector)
+       : mComponentName(componentName), mIsEncoder(isEncoder), mReflector(std::move(reflector)) {
+diff --git a/v4l2/V4L2ComponentStore.cpp b/v4l2/V4L2ComponentStore.cpp
+index d5b4901..e7c680a 100644
+--- a/v4l2/V4L2ComponentStore.cpp
++++ b/v4l2/V4L2ComponentStore.cpp
+@@ -24,6 +24,19 @@
+ #include <v4l2_codec2/v4l2/V4L2ComponentFactory.h>
+ 
+ namespace android {
++namespace {
++
++bool isEnabled(const char* property, const std::string& componentName) {
++    if (!property_get_bool(property, false)) return false;
++
++    if (!V4L2ComponentFactory::isSupportedByDevice(componentName)) {
++        ALOGW("%s is set, but no V4L2 device supports %s", property, componentName.c_str());
++        return false;
++    }
++    return true;
++}
++
++}  // namespace
+ 
+ // static
+ std::shared_ptr<C2ComponentStore> V4L2ComponentStore::Create() {
+@@ -38,42 +51,46 @@ std::shared_ptr<C2ComponentStore> V4L2ComponentStore::Create() {
+ 
+     auto builder = ComponentStore::Builder("android.componentStore.v4l2");
+ 
+-    if (property_get_bool("ro.vendor.v4l2_codec2.encoder.supported.h264", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.encoder.supported.h264", V4L2ComponentName::kH264Encoder))
+         builder.encoder(V4L2ComponentName::kH264Encoder, VideoCodec::H264,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.encoder.supported.vp8", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.encoder.supported.vp8", V4L2ComponentName::kVP8Encoder))
+         builder.encoder(V4L2ComponentName::kVP8Encoder, VideoCodec::VP8,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.encoder.supported.vp9", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.encoder.supported.vp9", V4L2ComponentName::kVP9Encoder))
+         builder.encoder(V4L2ComponentName::kVP9Encoder, VideoCodec::VP9,
+                         &V4L2ComponentFactory::create);
+ 
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.h264", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.h264", V4L2ComponentName::kH264Decoder))
+         builder.decoder(V4L2ComponentName::kH264Decoder, VideoCodec::H264,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.vp8", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.vp8", V4L2ComponentName::kVP8Decoder))
+         builder.decoder(V4L2ComponentName::kVP8Decoder, VideoCodec::VP8,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.vp9", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.vp9", V4L2ComponentName::kVP9Decoder))
+         builder.decoder(V4L2ComponentName::kVP9Decoder, VideoCodec::VP9,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.hevc", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.hevc", V4L2ComponentName::kHEVCDecoder))
+         builder.decoder(V4L2ComponentName::kHEVCDecoder, VideoCodec::HEVC,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.av1", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.av1", V4L2ComponentName::kAV1Decoder))
+         builder.decoder(V4L2ComponentName::kAV1Decoder, VideoCodec::AV1,
+                         &V4L2ComponentFactory::create);
+ 
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.h264.secure", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.h264.secure",
++                  V4L2ComponentName::kH264SecureDecoder))
+         builder.decoder(V4L2ComponentName::kH264SecureDecoder, VideoCodec::H264,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.vp8.secure", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.vp8.secure",
++                  V4L2ComponentName::kVP8SecureDecoder))
+         builder.decoder(V4L2ComponentName::kVP8SecureDecoder, VideoCodec::VP8,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.vp9.secure", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.vp9.secure",
++                  V4L2ComponentName::kVP9SecureDecoder))
+         builder.decoder(V4L2ComponentName::kVP9SecureDecoder, VideoCodec::VP9,
+                         &V4L2ComponentFactory::create);
+-    if (property_get_bool("ro.vendor.v4l2_codec2.decoder.supported.hevc.secure", false))
++    if (isEnabled("ro.vendor.v4l2_codec2.decoder.supported.hevc.secure",
++                  V4L2ComponentName::kHEVCSecureDecoder))
+         builder.decoder(V4L2ComponentName::kHEVCSecureDecoder, VideoCodec::HEVC,
+                         &V4L2ComponentFactory::create);
+ 
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h b/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h
+index 2c25628..eab1d27 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h
+@@ -26,6 +26,8 @@ public:
+                          std::shared_ptr<C2ReflectorHelper> reflector);
+     ~V4L2ComponentFactory() override = default;
+ 
++    static bool isSupportedByDevice(const std::string& componentName);
++
+     // Implementation of C2ComponentFactory.
+     c2_status_t createComponent(c2_node_id_t id, std::shared_ptr<C2Component>* const component,
+                                 ComponentDeleter deleter) override;

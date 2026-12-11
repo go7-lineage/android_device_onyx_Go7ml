@@ -20,4 +20,5 @@
 /data/vendor/time(/.*)?                          u:object_r:vendor_time_data_file:s0
 
 /vendor/bin/hw/android\.hardware\.boot-service\.qti    u:object_r:hal_bootctl_default_exec:s0
+/vendor/bin/hw/android\.hardware\.media\.c2-service-v4l2    u:object_r:mediacodec_exec:s0
 /vendor/bin/init\.go7ml\.audio\.sh               u:object_r:go7ml_audio_exec:s0

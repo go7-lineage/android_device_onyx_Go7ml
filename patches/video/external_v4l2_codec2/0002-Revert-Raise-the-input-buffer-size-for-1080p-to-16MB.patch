@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Revert "Raise the input buffer size for 1080p to 16MB"
+
+This reverts commit e5ee3bfc. It was made for the iris driver, which asks
+for 13.5 MB input buffers at any resolution. The framework allocates
+pipeline delay + 4 input buffers of this size from the system dma-buf heap,
+which backs them with pages at once: 112 MB while a 1080p stream plays and
+448 MB above 1080p.
+
+The venus driver takes what userspace asks for (up to 8 MB), so go back to
+2 MB up to 1080p and 8 MB above.
+---
+ components/DecodeInterface.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/DecodeInterface.cpp b/components/DecodeInterface.cpp
+index db560db..722e5a3 100644
+--- a/components/DecodeInterface.cpp
++++ b/components/DecodeInterface.cpp
+@@ -26,7 +26,7 @@ constexpr size_t k4KArea = 3840 * 2160;
+ // when using higher bitrates, like 1Mb/s on slower devices. Also, this brings up compability
+ // with the Chrome browser as it is using 2MB buffer size for a 1080p stream, ref:
+ // https://source.chromium.org/chromium/chromium/src/+/main:media/gpu/gpu_video_encode_accelerator_helpers.cc;l=25
+-constexpr size_t kInputBufferSizeFor1080p = 16 * 1024 * 1024;  // 16MB
++constexpr size_t kInputBufferSizeFor1080p = 2 * 1024 * 1024;  // 2MB
+ // Input bitstream buffer size for up to 4k streams.
+ constexpr size_t kInputBufferSizeFor4K = 4 * kInputBufferSizeFor1080p;
+ 

@@ -165,9 +165,22 @@ PRODUCT_COPY_FILES += \
     frameworks/av/services/audiopolicy/config/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml
 
-# Media: software codecs only, as device/onyx/Go7
+# Media: hardware H.264, HEVC and VP9 decoding (V4L2 Codec2 HAL on venus), software codecs for the rest
+PRODUCT_SOONG_NAMESPACES += \
+    external/v4l2_codec2
+PRODUCT_PACKAGES += \
+    android.hardware.media.c2-service-v4l2 \
+    libc2plugin_store.vendor
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/media/media_codecs_c2.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_c2.xml \
+    $(LOCAL_PATH)/media/c2-extended-seccomp.policy:$(TARGET_COPY_OUT_VENDOR)/etc/seccomp_policy/android.hardware.media.c2-extended-seccomp_policy
 PRODUCT_VENDOR_PROPERTIES += \
-    media.c2.hal.selection=aidl
+    media.c2.hal.selection=aidl \
+    debug.stagefright.c2-poolmask=0x1f50000 \
+    ro.vendor.v4l2_codec2.decode_concurrent_instances=16 \
+    ro.vendor.v4l2_codec2.decoder.supported.h264=true \
+    ro.vendor.v4l2_codec2.decoder.supported.hevc=true \
+    ro.vendor.v4l2_codec2.decoder.supported.vp9=true
 
 # Init, fstab, ueventd. init.go7ml.usb.rc (configfs gadget: adb, MTP) is dragonboard's init.common.usb.rc with
 # the USB strings from ro.product.*; init.go7ml.rc sets vendor.usb.controller=a600000.usb

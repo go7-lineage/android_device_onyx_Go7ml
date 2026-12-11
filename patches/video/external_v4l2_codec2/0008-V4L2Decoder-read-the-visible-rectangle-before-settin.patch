@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: read the visible rectangle before setting the
+ output format
+
+After a resolution change the decoder sets the output format the device
+proposed and then reads the compose rectangle to learn the visible area.
+Setting the format resets that rectangle, and the venus and iris drivers
+reset it to the whole buffer rather than to the visible area of the
+stream. A 1920x1080 stream was then shown as 1920x1088, with eight rows of
+padding at the bottom.
+
+Read the rectangle before setting the format and keep it if it still fits
+the format the device ended up with.
+---
+ v4l2/V4L2Decoder.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index e9b7c0b..69c8b46 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -337,6 +337,7 @@ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memor
+     }
+ 
+     const ui::Size codedSize(format->fmt.pix_mp.width, format->fmt.pix_mp.height);
++    const Rect visibleRect = getVisibleRect(codedSize);
+     if (!setupOutputFormat(codedSize, format->fmt.pix_mp.pixelformat)) {
+         return false;
+     }
+@@ -346,7 +347,11 @@ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memor
+         return false;
+     }
+     mCodedSize.set(adjustedFormat->fmt.pix_mp.width, adjustedFormat->fmt.pix_mp.height);
+-    mVisibleRect = getVisibleRect(mCodedSize);
++    if (contains(Rect(mCodedSize.width, mCodedSize.height), visibleRect)) {
++        mVisibleRect = visibleRect;
++    } else {
++        mVisibleRect = getVisibleRect(mCodedSize);
++    }
+ 
+     ALOGI("Need %zu output buffers. coded size: %s, visible rect: %s", numOutputBuffers,
+           toString(mCodedSize).c_str(), toString(mVisibleRect).c_str());

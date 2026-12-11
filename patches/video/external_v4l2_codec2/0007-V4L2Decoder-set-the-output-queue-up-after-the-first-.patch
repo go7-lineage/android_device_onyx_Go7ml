@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: set the output queue up after the first
+ resolution change if the device has no format before
+
+At start the decoder sets a minimal output format, allocates one output
+buffer and queues a small EOS buffer on it, so that a drain before the
+first frame can complete. That relies on the device accepting an output
+format and output buffers before it has seen the stream.
+
+The venus driver follows the stateful decoder interface more strictly:
+VIDIOC_G_FMT on the capture queue fails with EINVAL until the first
+V4L2_EVENT_SOURCE_CHANGE, and the component could not be started at all.
+
+If the device has no output format at start, leave the output queue alone
+until the first resolution change. A drain that arrives before a key frame
+was queued then ends at once, as it does with the initial EOS buffer, and a
+flush forgets the key frame it drops.
+---
+ v4l2/V4L2Decoder.cpp                        | 23 ++++++++++++++++++++-
+ v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h |  1 +
+ 2 files changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index 0c4db40..e9b7c0b 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -244,6 +244,15 @@ bool V4L2Decoder::setupInitialOutput() {
+     ALOGV("%s()", __func__);
+     ALOG_ASSERT(mTaskRunner->RunsTasksInCurrentSequence());
+ 
++    struct v4l2_format format;
++    memset(&format, 0, sizeof(format));
++    format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
++    if (mDevice->ioctl(VIDIOC_G_FMT, &format) != 0) {
++        ALOGI("No output format before the stream headers, deferring the output queue setup");
++        mOutputSetupDeferred = true;
++        return true;
++    }
++
+     if (!setupMinimalOutputFormat()) {
+         ALOGE("Failed to set minimal resolution for initial output buffers");
+         return false;
+@@ -387,7 +396,7 @@ void V4L2Decoder::decode(std::unique_ptr<ConstBitstreamBuffer> buffer, DecodeCB
+     // To determine if the DRC is pending, the access to the frame data is
+     // required. It's not possible to access the frame directly for the secure
+     // playback, so this check must be skipped. b/279834186
+-    if (!mIsSecure && mInitialEosBuffer && !mPendingDRC)
++    if (!mIsSecure && (mInitialEosBuffer || mOutputSetupDeferred) && !mPendingDRC)
+         mPendingDRC = waitForDRC(buffer->dmabuf, mCodec);
+ 
+     mDecodeRequests.push(DecodeRequest(std::move(buffer), std::move(decodeCb)));
+@@ -446,6 +455,15 @@ void V4L2Decoder::pumpDecodeRequest() {
+                 return;
+             }
+ 
++            if (mOutputSetupDeferred && !mPendingDRC) {
++                ALOGV("Terminate drain, because there was no stream");
++                auto request = std::move(mDecodeRequests.front());
++                mDecodeRequests.pop();
++                mTaskRunner->PostTask(FROM_HERE, ::base::BindOnce(std::move(request.decodeCb),
++                                                                  VideoDecoder::DecodeStatus::kOk));
++                return;
++            }
++
+             // If output queue is not streaming, then device is unable to notify
+             // whenever draining is finished. (EOS frame cannot be dequeued).
+             // This is likely to happen in the event of that the first resolution
+@@ -598,6 +616,8 @@ void V4L2Decoder::flush() {
+ 
+     mInputQueue->streamoff();
+ 
++    if (mOutputSetupDeferred) mPendingDRC = false;
++
+     // Streamon both V4L2 queues.
+     mInputQueue->streamon();
+     if (isOutputStreaming) {
+@@ -774,6 +794,7 @@ bool V4L2Decoder::changeResolution() {
+     if (mInitialEosBuffer) {
+         mInitialEosBuffer = nullptr;
+     }
++    mOutputSetupDeferred = false;
+ 
+     if (!startOutputQueue(mMinNumOutputBuffers, V4L2_MEMORY_DMABUF)) {
+         ALOGE("Failed to start output queue during DRC.");
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+index b3a7f9f..b0accaf 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+@@ -113,6 +113,7 @@ private:
+ 
+     // Contains the initial EOS buffer, until DRC event is dequeued.
+     sp<GraphicBuffer> mInitialEosBuffer;
++    bool mOutputSetupDeferred = false;
+ 
+     std::queue<DecodeRequest> mDecodeRequests;
+     std::map<int32_t, DecodeCB> mPendingDecodeCbs;

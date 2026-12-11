@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Fri, 11 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: decode 10-bit streams to 8-bit output
+
+Revert the output side of "Add P010 support": the decoder asked for P010
+output whenever the device proposed it for a 10-bit stream. Mesa's Android
+gralloc code does not know HAL_PIXEL_FORMAT_YCBCR_P010 (it handles
+YCbCr_420_888, YV12 and IMPLEMENTATION_DEFINED), so SurfaceFlinger cannot
+turn such a buffer into a texture and aborts.
+
+Without P010 in the list the decoder falls through to the first 8-bit
+format the device offers. The venus driver then keeps its reference frames
+in 10 bits and converts the frames it hands out to NV12.
+---
+ v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+index b0accaf..4cd990f 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+@@ -33,7 +33,6 @@ namespace android {
+ constexpr std::initializer_list<uint32_t> kSupportedOutputFourccs = {
+         Fourcc::YU12, Fourcc::YV12, Fourcc::YM12, Fourcc::YM21,
+         Fourcc::NV12, Fourcc::NV21, Fourcc::NM12, Fourcc::NM21,
+-        Fourcc::P010,
+ };
+ 
+ class V4L2Decoder : public VideoDecoder {
