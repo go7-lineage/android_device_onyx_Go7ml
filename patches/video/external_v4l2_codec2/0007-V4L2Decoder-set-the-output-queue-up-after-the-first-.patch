@@ -23,7 +23,7 @@ flush forgets the key frame it drops.
  2 files changed, 23 insertions(+), 1 deletion(-)
 
 diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
-index 0c4db40..e9b7c0b 100644
+index c8bd8f4..7bbf63a 100644
 --- a/v4l2/V4L2Decoder.cpp
 +++ b/v4l2/V4L2Decoder.cpp
 @@ -244,6 +244,15 @@ bool V4L2Decoder::setupInitialOutput() {

@@ -15,6 +15,9 @@ Count the dropped frames and, as frames come out in display order, treat
 the works that are older than the next output frame and still without a
 buffer as finished, as it is done for VP8/VP9 frames that are not shown.
 
+Frames that are decoded but not shown come back the same way (venus does
+this for VP9), so this is logged at the verbose level only.
+
 Taken from the dragon-q6a-lineageos project
 (patches/0023-v4l2_codec2-decoder-dropped-frames.patch).
 ---
@@ -135,7 +138,7 @@ index 284b094..7bf67b4 100644
                                                           ::base::Unretained(this), C2_CORRUPTED),
                                     mDecoderTaskRunner, mIsSecure);
 diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
-index ef29555..0c4db40 100644
+index ef29555..c8bd8f4 100644
 --- a/v4l2/V4L2Decoder.cpp
 +++ b/v4l2/V4L2Decoder.cpp
 @@ -85,12 +85,14 @@ bool waitForDRC(const C2ConstLinearBlock& input, std::optional<VideoCodec> codec
@@ -177,7 +180,7 @@ index ef29555..0c4db40 100644
  
          if (bytesUsed > 0) {
 +            if (mNumDroppedFrames > 0) {
-+                ALOGW("Dropped %zu frames that failed to decode", mNumDroppedFrames);
++                ALOGV("The device returned no picture for %zu frames", mNumDroppedFrames);
 +                mNumDroppedFrames = 0;
 +            }
              ALOGV("Send output frame(bitstreamId=%d) to client", bitstreamId);

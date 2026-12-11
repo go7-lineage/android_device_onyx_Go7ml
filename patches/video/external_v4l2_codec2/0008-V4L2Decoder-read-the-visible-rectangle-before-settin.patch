@@ -18,7 +18,7 @@ the format the device ended up with.
  1 file changed, 6 insertions(+), 1 deletion(-)
 
 diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
-index e9b7c0b..69c8b46 100644
+index 7bbf63a..97310b4 100644
 --- a/v4l2/V4L2Decoder.cpp
 +++ b/v4l2/V4L2Decoder.cpp
 @@ -337,6 +337,7 @@ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memor
