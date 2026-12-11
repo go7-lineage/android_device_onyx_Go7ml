@@ -10,4 +10,7 @@
     <string-array name="theming_defaults" translatable="false">
         <item>*|MONOCHROMATIC|home_wallpaper</item>
     </string-array>
+
+    <bool name="config_glanceableHubEnabled">false</bool>
+    <bool name="config_glanceableHubEnabledByDefault">false</bool>
 </resources>

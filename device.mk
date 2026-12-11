@@ -198,7 +198,9 @@ PRODUCT_PACKAGES += \
     LineageSdkResCommon \
     SettingsProviderResCommon \
     SettingsResCommon \
+    SettingsResProduct \
     SystemUIResCommon \
+    SystemUIResProduct \
     WifiResCommon
 
 # Firmware (GPU, DSPs, Wi-Fi board data, BT) and the panel's waveform: vendor/onyx/Go7ml (setup-firmware.sh)
