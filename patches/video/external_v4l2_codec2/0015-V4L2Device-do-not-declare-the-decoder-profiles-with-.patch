@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 14 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Device: do not declare the decoder profiles with more
+ than 8 bits per sample
+
+V4L2Decoder takes 8-bit output formats only, so a stream of HEVC Main 10
+or VP9 profile 2 or 3 can be decoded only by a device that converts to
+8 bits. The profile list of the decoder interface is the device's list
+all the same, and a player that picks its stream by what the decoder
+declares (an adaptive player choosing among qualities, one that prefers
+the HDR variant) then picks one that fails once the device has parsed
+its header.
+
+Leave these profiles out of the decoder's capabilities.
+---
+ v4l2/V4L2Device.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/v4l2/V4L2Device.cpp b/v4l2/V4L2Device.cpp
+index 355bf64..e0c6ddb 100644
+--- a/v4l2/V4L2Device.cpp
++++ b/v4l2/V4L2Device.cpp
+@@ -2380,6 +2380,16 @@ SupportedCapabilities V4L2Device::queryDecodingCapabilities(VideoCodec codec) {
+     caps.defaultLevel = V4L2Device::getDefaultLevel(codec);
+     caps.supportedProfiles = V4L2Device::getSupportedProfiles(
+             V4L2Device::Type::kDecoder, {V4L2Device::videoCodecToPixFmt(codec)});
++    // V4L2Decoder hands out 8-bit frames only (kSupportedOutputFourccs), so the profiles with
++    // more bits per sample cannot be decoded, whatever the device lists.
++    caps.supportedProfiles.erase(
++            std::remove_if(caps.supportedProfiles.begin(), caps.supportedProfiles.end(),
++                           [](const SupportedProfile& supported) {
++                               return supported.profile == C2Config::PROFILE_HEVC_MAIN_10 ||
++                                      supported.profile == C2Config::PROFILE_VP9_2 ||
++                                      supported.profile == C2Config::PROFILE_VP9_3;
++                           }),
++            caps.supportedProfiles.end());
+     caps.defaultProfile = V4L2Device::getDefaultProfile(codec);
+ 
+     return caps;

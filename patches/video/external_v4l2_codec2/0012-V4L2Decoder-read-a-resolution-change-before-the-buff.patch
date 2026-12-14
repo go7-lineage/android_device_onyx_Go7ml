@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 14 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: read a resolution change before the buffers it
+ returned
+
+At a resolution change in the middle of a stream venus flushes its
+capture buffers: they come back empty and marked as errors, and the
+first buffer queued after that comes back empty and marked as the last
+one. The event is queued before any of them. serviceDeviceTask() reads
+the buffers first, so it counts each flushed buffer as a frame the
+device dropped, and it takes the last buffer for the end of a drain if
+one is in progress.
+
+Read the event first and, in a pass that has one, neither count the
+empty buffers as dropped frames nor end the drain.
+---
+ v4l2/V4L2Decoder.cpp | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index f2de341..be5ed37 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -693,6 +693,10 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+         mPendingDecodeCbs.erase(it);
+     }
+ 
++    // The device queues a resolution change before it returns the buffers that the change flushed:
++    // empty ones, and a last one that does not end a drain.
++    const bool sourceChanged = event && dequeueResolutionChangeEvent();
++
+     bool outputDequeued = false;
+     while (mOutputQueue->queuedBuffersCount() > 0) {
+         bool success;
+@@ -732,7 +736,7 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+             frame->setVisibleRect(mVisibleRect);
+             mOutputCb.Run(std::move(frame));
+         } else {
+-            if (dequeuedBuffer->isError() && !isLast) {
++            if (dequeuedBuffer->isError() && !isLast && !sourceChanged) {
+                 mNumDroppedFrames++;
+                 mDropFrameCb.Run();
+             }
+@@ -752,7 +756,7 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+             mFrameAtDevice.insert(std::make_pair(bufferId, std::move(frame)));
+         }
+ 
+-        if (mDrainCb && isLast) {
++        if (mDrainCb && isLast && !sourceChanged) {
+             ALOGV("All buffers are drained.");
+             sendV4L2DecoderCmd(true);
+             std::move(mDrainCb).Run(VideoDecoder::DecodeStatus::kOk);
+@@ -761,7 +765,7 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+     }
+ 
+     // Handle resolution change event.
+-    if (event && dequeueResolutionChangeEvent()) {
++    if (sourceChanged) {
+         if (!changeResolution()) {
+             onError();
+             return;

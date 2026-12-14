@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 14 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: abort the requests that are still waiting when
+ the decoder is flushed
+
+flush() aborts the requests that are at the device and a drain that is
+in progress, but leaves the requests that still wait in mDecodeRequests.
+A drain request waits there until the device has returned every input
+buffer, so a flush that arrives in that window keeps it. The next
+decode() then finds the stale drain in front of the new data: the device
+is drained right after the seek, the component finds no end of stream
+work for it and reports an error, or, before the first resolution
+change, the drain waits for an output queue that only the data behind it
+would start.
+
+Abort everything that waits, as the requests at the device are.
+---
+ v4l2/V4L2Decoder.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index 97310b4..f2de341 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -598,6 +598,11 @@ void V4L2Decoder::flush() {
+     if (mDrainCb) {
+         std::move(mDrainCb).Run(VideoDecoder::DecodeStatus::kAborted);
+     }
++    // Requests that did not reach the device yet belong to the stream before the flush as well.
++    while (!mDecodeRequests.empty()) {
++        std::move(mDecodeRequests.front().decodeCb).Run(VideoDecoder::DecodeStatus::kAborted);
++        mDecodeRequests.pop();
++    }
+ 
+     // Streamoff both V4L2 queues to drop input and output buffers.
+     const bool isOutputStreaming = mOutputQueue->isStreaming();

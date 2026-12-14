@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 14 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: allocate output buffers for the output delay
+ that the client is told
+
+The minimum number of output buffers that the component asks for covers
+the output delay of the decoder interface plus what the Codec2 client
+adds to it for its own slots and for the surface. Since the component
+reports a larger delay when the device needs more buffers than that, the
+client lets it take that many more buffers from the surface, but the
+number of V4L2 buffers, which is also the number of buffers the frame
+pool accepts, stayed where it was.
+
+The frame pool then keeps getting the surplus buffers: while every
+buffer it knows is with the decoder, the client or the display, each
+fetch returns one it has no slot for. It hands that one back and tries
+again a little later, several times per frame, and every round is a
+call into the client process and into the surface.
+
+Add the raised part of the delay to the number of output buffers. With
+venus on SM7225 (18 buffers needed, delay raised from 16 to 20) that is
+29 buffers instead of 25, against 27 that the client allows.
+---
+ v4l2/V4L2Decoder.cpp | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index 23da3e8..fe3971b 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -25,6 +25,7 @@
+ #include <v4l2_codec2/common/Fourcc.h>
+ #include <v4l2_codec2/common/H264NalParser.h>
+ #include <v4l2_codec2/common/HEVCNalParser.h>
++#include <v4l2_codec2/components/DecodeInterface.h>
+ #include <v4l2_codec2/plugin_store/DmabufHelpers.h>
+ 
+ namespace android {
+@@ -326,8 +327,14 @@ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memor
+         return false;
+     }
+     mOutputDelay = *minNumDeviceBuffers + kNumHeldOutputBuffers;
+-    const size_t numOutputBuffers =
+-            std::max(*minNumDeviceBuffers + kNumExtraOutputBuffers, minOutputBuffersCount);
++    // minOutputBuffersCount covers the output delay that the interface declares. If the device
++    // needs more, the client is told so and lets the component take that many more buffers from
++    // the surface; without a slot for each of them the frame pool fetches and returns the surplus
++    // ones over and over while it waits for one it knows.
++    const uint32_t declaredDelay = DecodeInterface::getOutputDelay(mCodec);
++    const size_t raisedDelay = mOutputDelay > declaredDelay ? mOutputDelay - declaredDelay : 0;
++    const size_t numOutputBuffers = std::max(*minNumDeviceBuffers + kNumExtraOutputBuffers,
++                                             minOutputBuffersCount + raisedDelay);
+ 
+     if (mOutputQueue->isStreaming()) {
+         mOutputQueue->streamoff();

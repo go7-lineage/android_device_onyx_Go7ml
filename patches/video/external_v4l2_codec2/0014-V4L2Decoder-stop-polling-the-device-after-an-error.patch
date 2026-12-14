@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 14 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Decoder: stop polling the device after an error
+
+After onError() nothing dequeues buffers or events any more. If one is
+pending at that moment the device stays readable, and the poll thread
+and the decoder thread wake each other until the client releases the
+component.
+---
+ v4l2/V4L2Decoder.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index be5ed37..23da3e8 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -1087,6 +1087,10 @@ void V4L2Decoder::onError() {
+     ALOGV("%s()", __func__);
+     ALOG_ASSERT(mTaskRunner->RunsTasksInCurrentSequence());
+ 
++    // Nothing reads the device from here on; an event that stays pending would keep the poll
++    // thread and this one busy until the client lets go of the decoder.
++    mDevice->stopPolling();
++
+     setState(State::Error);
+     mErrorCb.Run();
+ }

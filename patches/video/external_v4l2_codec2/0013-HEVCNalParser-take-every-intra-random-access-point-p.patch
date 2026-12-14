@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Mon, 14 Dec 2026 12:00:00 +0000
+Subject: [PATCH] HEVCNalParser: take every intra random access point picture
+ for a key frame
+
+locateIDR() only accepts IDR_W_RADL. Streams also start with IDR_N_LP
+(x265's first picture) or with a CRA or BLA picture. V4L2Decoder uses
+the result to know whether the device has seen a picture that will make
+it report the stream format; with a miss it ends a drain that arrives
+before that report as if there had been no stream.
+---
+ common/HEVCNalParser.cpp                          | 2 +-
+ common/include/v4l2_codec2/common/HEVCNalParser.h | 3 +++
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/common/HEVCNalParser.cpp b/common/HEVCNalParser.cpp
+index 89c67f7..7f76e91 100644
+--- a/common/HEVCNalParser.cpp
++++ b/common/HEVCNalParser.cpp
+@@ -205,7 +205,7 @@ bool HEVCNalParser::locateSPS() {
+ bool HEVCNalParser::locateIDR() {
+     while (locateNextNal()) {
+         if (length() == 0) continue;
+-        if (type() != kIDRType) continue;
++        if (type() < kFirstIRAPType || type() > kLastIRAPType) continue;
+         return true;
+     }
+ 
+diff --git a/common/include/v4l2_codec2/common/HEVCNalParser.h b/common/include/v4l2_codec2/common/HEVCNalParser.h
+index 0f4574a..fe1adc3 100644
+--- a/common/include/v4l2_codec2/common/HEVCNalParser.h
++++ b/common/include/v4l2_codec2/common/HEVCNalParser.h
+@@ -16,6 +16,9 @@ class HEVCNalParser : public NalParser {
+ public:
+     // Type of a SPS NAL unit.
+     static constexpr uint8_t kIDRType = 19;  //IDR_W_RADL
++    // The intra random access point pictures: BLA, IDR and CRA.
++    static constexpr uint8_t kFirstIRAPType = 16;
++    static constexpr uint8_t kLastIRAPType = 21;
+     static constexpr uint8_t kSPSType = 33;
+ 
+     HEVCNalParser(const uint8_t* data, size_t length);
