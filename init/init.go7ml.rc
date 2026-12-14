@@ -77,5 +77,6 @@ on early-boot
 
 on init
     write /proc/sys/kernel/sched_util_clamp_min_rt_default 0
+    write /dev/cpuctl/top-app/cpu.uclamp.min 19
     wait /dev/block/platform/soc@0/7c4000.mmc
     symlink /dev/block/platform/soc@0/7c4000.mmc /dev/block/bootdevice
