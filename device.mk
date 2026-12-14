@@ -31,6 +31,9 @@ PRODUCT_BUILD_SUPER_PARTITION := true
 # The board launched with Android 11 (stock); keep its shipping level
 PRODUCT_SHIPPING_API_LEVEL := 30
 
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/task_profiles.json:$(TARGET_COPY_OUT_VENDOR)/etc/task_profiles.json
+
 # ART heap: stock's values, as device/onyx/Go7
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapgrowthlimit=256m \
