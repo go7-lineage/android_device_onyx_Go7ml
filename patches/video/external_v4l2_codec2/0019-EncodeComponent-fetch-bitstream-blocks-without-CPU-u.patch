@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Thu, 17 Dec 2026 12:00:00 +0000
+Subject: [PATCH] EncodeComponent: fetch bitstream blocks without CPU usage
+
+---
+ components/EncodeComponent.cpp | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/components/EncodeComponent.cpp b/components/EncodeComponent.cpp
+index 65de283..36c340c 100644
+--- a/components/EncodeComponent.cpp
++++ b/components/EncodeComponent.cpp
+@@ -811,11 +811,11 @@ void EncodeComponent::fetchOutputBlock(uint32_t size, std::unique_ptr<BitstreamB
+     ATRACE_CALL();
+     ALOGV("Fetching linear block (size: %u)", size);
+     std::shared_ptr<C2LinearBlock> block;
++    // No CPU usage: the allocator then takes memory that is not cached by the CPU (dma-heap
++    // "system-uncached"). The device writes these buffers, and nothing between the device and the
++    // reader drops stale CPU cache lines of a cached buffer.
+     c2_status_t status = mOutputBlockPool->fetchLinearBlock(
+-            size,
+-            C2MemoryUsage(C2MemoryUsage::CPU_READ |
+-                          static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER)),
+-            &block);
++            size, C2MemoryUsage(static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER)), &block);
+     if (status != C2_OK) {
+         ALOGE("Failed to fetch linear block (error: %d)", status);
+         reportError(status);

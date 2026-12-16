@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Wed, 16 Dec 2026 12:30:00 +0000
+Subject: [PATCH] EncodeInterface: ask for input buffers that the CPU can read
+
+The encoder converts pictures that are not in the device's input format
+(RGBA from an input surface, planar YUV) on the CPU, and looks at the
+layout of the first picture by mapping it. The input usage it declares
+is VIDEO_ENCODER alone, and that usage is what an input surface
+allocates its buffers with. minigbm refuses to map a buffer that was
+allocated without a CPU usage ("Attempted to lock() a buffer that was
+not allocated with a BufferUsage::CPU_* usage"), and its msm backend may
+hand out a compressed buffer when none is asked for. Every picture from
+an input surface then fails with "Unable to parse RGBX_8888 from
+IMPLEMENTATION_DEFINED": screen recording and anything else that draws
+into the encoder.
+
+Add CPU_READ_OFTEN to the input usage.
+---
+ components/EncodeInterface.cpp | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/components/EncodeInterface.cpp b/components/EncodeInterface.cpp
+index 12152e6..7aeb6d2 100644
+--- a/components/EncodeInterface.cpp
++++ b/components/EncodeInterface.cpp
+@@ -315,8 +315,12 @@ void EncodeInterface::Initialize(const C2String& name, const SupportedCapabiliti
+                     .build());
+ 
+     addParameter(DefineParam(mInputMemoryUsage, C2_PARAMKEY_INPUT_STREAM_USAGE)
++                         // CPU_READ_OFTEN: pictures that are not in the device's input format are
++                         // converted on the CPU, and gralloc lets only buffers with a CPU usage be
++                         // mapped (an input surface would otherwise hand over buffers that cannot be).
+                          .withConstValue(new C2StreamUsageTuning::input(
+-                                 0u, static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER)))
++                                 0u, static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER) |
++                                             static_cast<uint64_t>(BufferUsage::CPU_READ_OFTEN)))
+                          .build());
+ 
+     addParameter(

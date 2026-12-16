@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Go7 port <go7-port@example.invalid>
+Date: Wed, 16 Dec 2026 12:00:00 +0000
+Subject: [PATCH] V4L2Encoder: tell the device the input plane size it asked
+ for
+
+An input picture is queued as one DMABUF plane whose length is given as
+the size of the pixels in it, width times height times 1.5 for NV12 at
+the coded size. A driver may want more than that: venus rounds the size
+of an NV12 picture up to a page, reports it as the plane's sizeimage
+and makes it the queue's minimum plane length. Where the pixels do not
+end on a page boundary (640x480: 460800 bytes against 462848) videobuf2
+refuses the buffer ("invalid dmabuf length") and the first frame fails
+to queue.
+
+Give the plane the size from the negotiated format when that is larger.
+Whether the buffer really is that large is still checked when videobuf2
+maps it; minigbm's msm backend pads NV12 buffers the way venus computes
+them, so they are.
+---
+ v4l2/V4L2Encoder.cpp | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/v4l2/V4L2Encoder.cpp b/v4l2/V4L2Encoder.cpp
+index 730827c..ccd7653 100644
+--- a/v4l2/V4L2Encoder.cpp
++++ b/v4l2/V4L2Encoder.cpp
+@@ -8,6 +8,7 @@
+ #include <v4l2_codec2/v4l2/V4L2Encoder.h>
+ 
+ #include <stdint.h>
++#include <algorithm>
+ #include <optional>
+ #include <vector>
+ 
+@@ -796,7 +797,10 @@ bool V4L2Encoder::enqueueInputBuffer(std::unique_ptr<InputFrame> frame) {
+         buffer->setPlaneDataOffset(0, planes[0].mOffset);
+         bytesUsed += planes[0].mOffset;
+         // Workaround: filling length should not be needed. This is a bug of videobuf2 library.
+-        buffer->setPlaneSize(0, bytesUsed);
++        // The plane the device asked for with the format can be larger than the pixels in it (a
++        // driver that rounds the size of a picture up to a page), and a length below it is refused.
++        buffer->setPlaneSize(0, std::max(bytesUsed,
++                                         mInputLayout->mPlanes[0].mSize + planes[0].mOffset));
+         buffer->setPlaneBytesUsed(0, bytesUsed);
+         // We only have one memory plane so we shall submit only one FD. The others are duplicates
+         // of the first one anyway.
