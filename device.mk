@@ -180,6 +180,7 @@ PRODUCT_COPY_FILES += \
 PRODUCT_VENDOR_PROPERTIES += \
     media.c2.hal.selection=aidl \
     debug.stagefright.c2-poolmask=0x1f50000 \
+    debug.stagefright.c2inputsurface=-1 \
     ro.vendor.v4l2_codec2.decode_concurrent_instances=16 \
     ro.vendor.v4l2_codec2.decoder.supported.h264=true \
     ro.vendor.v4l2_codec2.decoder.supported.hevc=true \
