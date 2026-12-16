@@ -31,6 +31,7 @@ on late-fs
 on boot
     # USB gadget controller name on mainline (dwc3 at a600000; /sys/class/udc on the device)
     setprop vendor.usb.controller a600000.usb
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 576000
 
 # Remote filesystem and TFTP for the modem DSP (as dragonboard's init.utils.rc, without db845c's parts).
 # rmtfs needs the reserved rmtfs memory in the DT (not described yet: address to read from stock).
@@ -77,6 +78,5 @@ on early-boot
 
 on init
     write /proc/sys/kernel/sched_util_clamp_min_rt_default 0
-    write /dev/cpuctl/top-app/cpu.uclamp.min 19
     wait /dev/block/platform/soc@0/7c4000.mmc
     symlink /dev/block/platform/soc@0/7c4000.mmc /dev/block/bootdevice
