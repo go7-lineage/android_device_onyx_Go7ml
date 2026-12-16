@@ -168,7 +168,8 @@ PRODUCT_COPY_FILES += \
     frameworks/av/services/audiopolicy/config/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml
 
-# Media: hardware H.264, HEVC and VP9 decoding (V4L2 Codec2 HAL on venus), software codecs for the rest
+# Media: hardware H.264, HEVC and VP9 decoding and H.264 encoding (V4L2 Codec2 HAL on venus), software codecs
+# for the rest
 PRODUCT_SOONG_NAMESPACES += \
     external/v4l2_codec2
 PRODUCT_PACKAGES += \
@@ -184,7 +185,8 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.vendor.v4l2_codec2.decode_concurrent_instances=16 \
     ro.vendor.v4l2_codec2.decoder.supported.h264=true \
     ro.vendor.v4l2_codec2.decoder.supported.hevc=true \
-    ro.vendor.v4l2_codec2.decoder.supported.vp9=true
+    ro.vendor.v4l2_codec2.decoder.supported.vp9=true \
+    ro.vendor.v4l2_codec2.encoder.supported.h264=true
 
 # Init, fstab, ueventd. init.go7ml.usb.rc (configfs gadget: adb, MTP) is dragonboard's init.common.usb.rc with
 # the USB strings from ro.product.*; init.go7ml.rc sets vendor.usb.controller=a600000.usb
