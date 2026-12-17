@@ -15,26 +15,29 @@ an input surface then fails with "Unable to parse RGBX_8888 from
 IMPLEMENTATION_DEFINED": screen recording and anything else that draws
 into the encoder.
 
-Add CPU_READ_OFTEN to the input usage.
+Add CPU_READ to the input usage. The value is a Codec2 usage: gralloc's
+CPU_READ_OFTEN would set READ_PROTECTED there, and every allocation of an
+input buffer would fail.
 ---
- components/EncodeInterface.cpp | 6 +++++-
- 1 file changed, 5 insertions(+), 1 deletion(-)
+ components/EncodeInterface.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
 
 diff --git a/components/EncodeInterface.cpp b/components/EncodeInterface.cpp
-index 12152e6..7aeb6d2 100644
+index 12152e6..b826893 100644
 --- a/components/EncodeInterface.cpp
 +++ b/components/EncodeInterface.cpp
-@@ -315,8 +315,12 @@ void EncodeInterface::Initialize(const C2String& name, const SupportedCapabiliti
+@@ -315,8 +315,13 @@ void EncodeInterface::Initialize(const C2String& name, const SupportedCapabiliti
                      .build());
  
      addParameter(DefineParam(mInputMemoryUsage, C2_PARAMKEY_INPUT_STREAM_USAGE)
-+                         // CPU_READ_OFTEN: pictures that are not in the device's input format are
++                         // CPU_READ: pictures that are not in the device's input format are
 +                         // converted on the CPU, and gralloc lets only buffers with a CPU usage be
 +                         // mapped (an input surface would otherwise hand over buffers that cannot be).
++                         // This is a Codec2 usage: the CPU bits are C2MemoryUsage's, not gralloc's.
                           .withConstValue(new C2StreamUsageTuning::input(
 -                                 0u, static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER)))
 +                                 0u, static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER) |
-+                                             static_cast<uint64_t>(BufferUsage::CPU_READ_OFTEN)))
++                                             C2MemoryUsage::CPU_READ))
                           .build());
  
      addParameter(
