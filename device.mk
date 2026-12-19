@@ -28,6 +28,8 @@ PRODUCT_PACKAGES += \
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
 PRODUCT_BUILD_SUPER_PARTITION := true
 
+$(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
+
 # The board launched with Android 11 (stock); keep its shipping level
 PRODUCT_SHIPPING_API_LEVEL := 30
 
